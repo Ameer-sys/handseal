@@ -1,0 +1,909 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1,viewport-fit=cover">
+<title>Handseal</title>
+<meta name="description" content="Cast anime-style techniques with your bare hands and a webcam. Runs entirely in the browser.">
+<meta property="og:title" content="Handseal">
+<meta property="og:description" content="Cast anime-style techniques with your bare hands and a webcam. Runs entirely in the browser.">
+<meta property="og:type" content="website">
+<meta property="og:image" content="https://ameer-sys.github.io/handseal/preview.jpg">
+<meta name="twitter:card" content="summary_large_image">
+<link rel="preconnect" href="https://fonts.googleapis.com">
+<link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+<link href="https://fonts.googleapis.com/css2?family=Shippori+Mincho+B1:wght@800&family=Zen+Kaku+Gothic+New:wght@500;700&display=swap" rel="stylesheet">
+<style>
+:root{--ink:#f3f1f7;--dim:#aaa6b8;--blue:#4db4ff;--red:#ff4a4a;--purple:#b46bff;--ground:#07060b}
+*{box-sizing:border-box}
+html,body{height:100%;margin:0}
+body{background:var(--ground);color:var(--ink);font:500 16px/1.5 "Zen Kaku Gothic New",system-ui,sans-serif;overflow:hidden}
+#view{position:fixed;inset:0;width:100%;height:100%;object-fit:contain;display:block}
+body.attract #view{object-fit:cover}
+video{position:fixed;width:2px;height:2px;opacity:0;pointer-events:none}
+button{font:inherit;color:inherit;cursor:pointer;border:0;background:none;min-height:44px}
+button:focus-visible{outline:2px solid #fff;outline-offset:3px}
+svg.sign{fill:none;stroke-linecap:round;stroke-linejoin:round}
+
+#intro{position:fixed;inset:0;display:flex;flex-direction:column;justify-content:space-between;gap:24px;overflow:auto;
+  padding:max(28px,env(safe-area-inset-top)) clamp(20px,5vw,72px) max(24px,env(safe-area-inset-bottom));
+  background:linear-gradient(180deg,rgba(7,6,11,.25),rgba(7,6,11,0) 35%,rgba(7,6,11,.88) 82%)}
+#intro h1{font:800 clamp(52px,10.5vw,148px)/.92 "Shippori Mincho B1",serif;margin:0;letter-spacing:-.03em}
+#intro .lede{max-width:35ch;font-size:clamp(16px,1.5vw,20px);margin:18px 0 22px}
+.go{background:var(--ink);color:#0b0912;font-weight:700;padding:12px 26px;border-radius:4px}
+.go:hover{background:#fff}
+.alt{padding:12px 18px;text-decoration:underline;text-underline-offset:5px;text-decoration-thickness:1px}
+.row{display:flex;flex-wrap:wrap;gap:8px 12px;align-items:center}
+#msg{min-height:1.5em;margin:12px 0 0;max-width:60ch}
+#signs{display:grid;grid-template-columns:repeat(4,minmax(0,1fr));gap:20px 32px;margin:0;padding:0;list-style:none}
+#signs li{display:grid;grid-template-columns:84px minmax(0,1fr);gap:16px;align-items:center}
+#signs svg{width:84px;height:84px}
+#signs b{display:block;font-size:17px;line-height:1.25}
+#signs span{color:var(--dim);font-size:14.5px;line-height:1.4;display:block;margin-top:3px}
+@media(max-width:1000px){#signs{grid-template-columns:repeat(2,minmax(0,1fr))}}
+@media(max-width:620px){#signs{grid-template-columns:1fr;gap:12px}#signs li{grid-template-columns:60px minmax(0,1fr)}#signs svg{width:60px;height:60px}}
+
+#hud{position:fixed;left:0;right:0;bottom:0;display:flex;justify-content:space-between;align-items:flex-end;gap:12px;flex-wrap:wrap;
+  padding:14px max(16px,env(safe-area-inset-right)) max(14px,env(safe-area-inset-bottom)) max(16px,env(safe-area-inset-left));transition:opacity .4s}
+#hud.idle{opacity:0}
+#hud:focus-within{opacity:1}
+.cast{display:flex;gap:6px}
+.cast button{width:58px;height:58px;padding:7px;border-radius:50%;position:relative;
+  background:conic-gradient(var(--c) calc(var(--p,0)*1turn),rgba(255,255,255,.16) 0)}
+.cast button::before{content:"";position:absolute;inset:3px;border-radius:50%;background:#0d0b14}
+.cast button svg{position:relative;width:100%;height:100%}
+.tools{display:flex;gap:6px;flex-wrap:wrap}
+.tools button{background:rgba(13,11,20,.82);padding:0 16px;border-radius:4px;font-size:15px}
+.tools button:hover{background:#241f33}
+.tools button[aria-pressed=true]{background:var(--ink);color:#0b0912}
+#rec.on{background:#e02a2a;color:#fff}
+#note{position:fixed;top:max(16px,env(safe-area-inset-top));left:50%;transform:translateX(-50%);background:rgba(13,11,20,.88);
+  padding:9px 18px;border-radius:4px;transition:opacity .4s;opacity:0;pointer-events:none;max-width:92vw;text-align:center}
+#note.on{opacity:1}
+#dbg{position:fixed;top:12px;left:12px;font:13px/1.45 ui-monospace,Consolas,monospace;background:rgba(0,0,0,.75);padding:10px 12px;margin:0;white-space:pre}
+[hidden]{display:none!important}
+@media(prefers-reduced-motion:reduce){*{transition:none!important}}
+</style>
+</head>
+<body class="attract">
+<canvas id="view"></canvas>
+<video id="cam" playsinline muted autoplay></video>
+
+<main id="intro">
+  <div>
+    <h1>Handseal</h1>
+    <p class="lede">Your webcam reads your hands. Make the sign, cast the technique.</p>
+    <div class="row">
+      <button class="go" id="start">Open camera</button>
+      <button class="alt" id="demo">Preview without camera</button>
+    </div>
+    <p id="msg" role="status">Video stays on this device. An unofficial fan project inspired by Jujutsu Kaisen.</p>
+  </div>
+  <ol id="signs"></ol>
+</main>
+
+<div id="hud" hidden>
+  <div class="cast" id="cast"></div>
+  <div class="tools">
+    <button id="rec">Record</button>
+    <button id="snd" aria-pressed="true">Sound</button>
+    <button id="flip">Flip camera</button>
+    <button id="full">Full screen</button>
+  </div>
+</div>
+<div id="note" role="status"></div>
+<pre id="dbg" hidden></pre>
+
+<script type="module">
+/* ───────────────────────────── tuning ─────────────────────────────
+   Everything you are likely to want to change lives here.            */
+const CFG = {
+  tasks: 'https://cdn.jsdelivr.net/npm/@mediapipe/tasks-vision@1.5.0',
+  handModel: 'https://storage.googleapis.com/mediapipe-models/hand_landmarker/hand_landmarker/float16/1/hand_landmarker.task',
+  bodyModel: 'https://storage.googleapis.com/mediapipe-models/image_segmenter/selfie_segmenter/float16/latest/selfie_segmenter.tflite',
+  maxHeight: 900,       // render height cap in pixels
+  holdCross: .40,       // seconds the crossed fingers must be held
+  holdTogether: .45,    // seconds the joined hands must be held
+  holdFist: .60,        // seconds of fist that closes a domain
+  crossGap: .32,        // bigger = crossed fingers trigger more easily
+  joinDist: 1.25,       // palm distance (in palm lengths) counted as joined
+  fuseDist: 1.0,        // how near blue and red must be to fuse (palm lengths)
+  fuseTime: 1.7, fireTime: 3.4, domainTime: 18,
+};
+
+const $ = id => document.getElementById(id);
+const clamp = (x, a = 0, b = 1) => Math.min(b, Math.max(a, x));
+const mix = (a, b, t) => a + (b - a) * t;
+const ease = x => { x = clamp(x); return x * x * (3 - 2 * x); };
+const hyp = (a, b) => Math.hypot(a.x - b.x, a.y - b.y);
+const view = $('view'), video = $('cam');
+
+/* ───────────────────────────── hand signs (icons) ───────────────────────────── */
+const line = (d, c, w = 9) => `<path d="${d}" stroke="${c}" stroke-width="${w}"/>`;
+const hand = (fingers, c) => fingers.map(d => line(d, '#0d0b14', 14) + line(d, c, 9)).join('');
+const palm = (x, y, c) => `<rect x="${x}" y="${y}" width="36" height="30" rx="11" fill="${c}"/>`;
+const ICON = {
+  point: `<svg class="sign" viewBox="0 0 100 100" aria-hidden="true">
+    <rect x="7" y="62" width="30" height="26" rx="10" fill="#4db4ff"/>${line('M31 64L38 36', '#4db4ff', 9)}
+    <rect x="63" y="62" width="30" height="26" rx="10" fill="#ff4a4a"/>${line('M69 64L62 36', '#ff4a4a', 9)}
+    <circle cx="50" cy="19" r="12" fill="#b46bff"/></svg>`,
+  open: `<svg class="sign" viewBox="0 0 100 100" aria-hidden="true">${palm(32, 56, '#b46bff')}
+    ${hand(['M37 60L27 28', 'M46 58L43 18', 'M55 58L58 19', 'M64 61L73 31', 'M36 74L16 58'], '#b46bff')}${palm(32, 56, '#b46bff')}</svg>`,
+  cross: `<svg class="sign" viewBox="0 0 100 100" aria-hidden="true">
+    ${hand(['M60 60L42 14', 'M42 60L58 12'], '#dfe6ff')}${palm(32, 56, '#dfe6ff')}
+    ${line('M57 62L57 71M65 63L65 71', '#0d0b14', 3)}${line('M34 76L50 72', '#0d0b14', 3)}</svg>`,
+  join: `<svg class="sign" viewBox="0 0 100 100" aria-hidden="true">
+    ${hand(['M30 66L47 18', 'M70 66L53 18', 'M24 62L34 40L46 44', 'M76 62L66 40L54 44'], '#ff5a43')}
+    <rect x="12" y="58" width="34" height="30" rx="11" fill="#ff5a43"/><rect x="54" y="58" width="34" height="30" rx="11" fill="#ff5a43"/></svg>`,
+};
+$('signs').innerHTML = [
+  ['point', 'Hollow Purple', 'Point one index finger up on each hand. Touch the tips to fuse blue and red.'],
+  ['open', 'Release purple', 'Once it has formed, open your hand to fire.'],
+  ['cross', 'Unlimited Void', 'Cross your index and middle finger on one hand.'],
+  ['join', 'Malevolent Shrine', 'Start with both hands apart, then press them together.'],
+].map(([i, b, s]) => `<li>${ICON[i]}<div><b>${b}</b><span>${s}</span></div></li>`).join('');
+$('cast').innerHTML = [
+  ['purple', 'point', '#b46bff', 'Hollow Purple (key 1)'],
+  ['void', 'cross', '#dfe6ff', 'Unlimited Void (key 2)'],
+  ['shrine', 'join', '#ff5a43', 'Malevolent Shrine (key 3)'],
+].map(([k, i, c, t]) => `<button id="c-${k}" style="--c:${c}" title="${t}" aria-label="${t}">${ICON[i]}</button>`).join('');
+
+/* ───────────────────────────── shaders ───────────────────────────── */
+const VS = `#version 300 es
+in vec2 a; out vec2 v; void main(){ v=a*.5+.5; gl_Position=vec4(a,0.,1.); }`;
+
+const SCENE = `#version 300 es
+precision highp float;
+in vec2 v; out vec4 o;
+uniform sampler2D uCam, uMask;
+uniform float uAsp, uT, uDim, uLink, uErase, uClear, uHasMask, uCamOn, uMirror;
+uniform vec2 uShake;
+uniform vec4 uBlue, uRed, uPur;          // x, y, radius, strength
+uniform float uDom, uDomP, uDomT;        // 0 none / 1 void / 2 shrine, spread, age
+uniform vec2 uDomO;
+uniform vec4 uCut[8];                    // x, y, angle, age (<0 = off)
+
+float hash(vec2 p){ p=fract(p*vec2(123.34,456.21)); p+=dot(p,p+45.32); return fract(p.x*p.y); }
+float ns(vec2 p){ vec2 i=floor(p),f=fract(p); f=f*f*(3.-2.*f);
+  return mix(mix(hash(i),hash(i+vec2(1,0)),f.x),mix(hash(i+vec2(0,1)),hash(i+vec2(1,1)),f.x),f.y); }
+const mat2 M=mat2(1.6,1.2,-1.2,1.6);
+float fbm(vec2 p){ float s=0.,a=.5; for(int i=0;i<4;i++){ s+=a*ns(p); p=M*p; a*=.5; } return s; }
+mat2 rot(float a){ float c=cos(a),s=sin(a); return mat2(c,-s,s,c); }
+vec2 camUV(vec2 p){ vec2 u=vec2(p.x/uAsp,p.y); if(uMirror>.5) u.x=1.-u.x; return clamp(u,.001,.999); }
+vec3 cam(vec2 p){ return texture(uCam,camUV(p)).rgb; }
+float who(vec2 p){
+  if(uHasMask<.5){ vec2 q=(p-vec2(uAsp*.5,.3))/vec2(.36,.62); return smoothstep(1.,.6,length(q)); }
+  vec2 u=camUV(p); float m=0.; vec2 e=vec2(.0028,.004);
+  m+=texture(uMask,u).r*2.; m+=texture(uMask,u+e).r+texture(uMask,u-e).r+texture(uMask,u+vec2(e.x,-e.y)).r+texture(uMask,u-vec2(e.x,-e.y)).r;
+  return smoothstep(.38,.72,m/6.);
+}
+
+/* ---- blue: space falling inward ---- */
+vec3 blue(vec3 c, vec2 d, float R, float s){
+  float r=length(d)/R; if(r>9.) return c;
+  vec2 q=rot(uT*2.2+2.6/(r+.35))*d/R;
+  float n=fbm(q*2.1+3.), n2=fbm(rot(-uT*1.3+3.4/(r+.3))*d/R*3.4);
+  float body=smoothstep(1.08,.62,r+(n-.5)*.4);
+  c*=1.-.8*body*s;
+  c+=s*body*mix(vec3(.0,.04,.50),vec3(.12,.55,1.05),smoothstep(.2,.75,n))*(.55+.75*n2);
+  c+=s*vec3(.70,.92,1.1)*exp(-r*r*17.)*1.7;
+  c+=s*vec3(.10,.46,1.2)*exp(-abs(r-.98)*9.)*(.4+n)*.9;
+  c+=s*vec3(.07,.33,1.)*pow(n2,2.5)*3.2*exp(-max(r-1.,0.)*1.15)*smoothstep(.7,1.2,r);
+  return c+s*vec3(.05,.24,.85)*.55/(1.+r*r*1.1)*exp(-r*.25);
+}
+/* ---- red: space thrown outward ---- */
+vec3 red(vec3 c, vec2 d, float R, float s){
+  float r=length(d)/R; if(r>9.) return c; vec2 k=d/(length(d)+1e-4);
+  float n=fbm(k*3.2+vec2(r*1.7-uT*3.2,uT*.6)), n2=ns(k*9.+vec2(-uT*5.+r*1.2,r));
+  float body=smoothstep(1.05,.55,r+(n-.5)*.55);
+  c*=1.-.75*body*s;
+  c+=s*body*mix(vec3(.42,.0,.015),vec3(1.15,.17,.06),smoothstep(.2,.75,n))*(.6+.6*n2);
+  c+=s*vec3(1.15,.75,.55)*exp(-r*r*17.)*1.8;
+  c+=s*vec3(1.2,.08,.04)*pow(n2,4.)*2.6*exp(-max(r-.8,0.)*.95)*smoothstep(.5,1.1,r);
+  float w=fract(uT*1.6); c+=s*vec3(1.,.12,.06)*exp(-abs(r-1.-w*3.2)*9.)*(1.-w)*.55;
+  return c+s*vec3(.85,.05,.03)*.5/(1.+r*r*1.1)*exp(-r*.25);
+}
+/* ---- purple: the two cancel ---- */
+vec3 purple(vec3 c, vec2 d, float R, float s){
+  float r=length(d)/R; if(r>11.) return c; vec2 k=d/(length(d)+1e-4);
+  vec2 q=d/R;
+  float n=fbm(rot(uT*1.7+1.6/(r+.4))*q*1.9), m=fbm(rot(-uT*2.3-1.2/(r+.4))*q*3.3+7.);
+  float body=smoothstep(1.04,.78,r+(n-.5)*.18);
+  c*=1.-.94*body*s;
+  c+=s*body*mix(vec3(.06,.0,.24),vec3(.52,.10,.98),smoothstep(.25,.75,n*.6+m*.55))*.85;
+  c+=s*body*vec3(.85,.35,1.2)*pow(1.-abs(m-.5)*2.,18.)*.55;
+  c+=s*vec3(1.1,.8,1.3)*exp(-r*r*16.)*1.5;
+  c+=s*vec3(.70,.22,1.35)*exp(-abs(r-1.)*11.)*1.0;
+  for(int i=0;i<3;i++){ float f=float(i);
+    float a=abs(fbm(k*2.3+vec2(f*9.+floor(uT*14.)*.37,r*1.5))-.47-.02*f);
+    c+=s*vec3(.95,.6,1.5)*(.011/(a+.008))*exp(-abs(r-1.25-.35*f)*3.2)*step(.35,hash(vec2(floor(uT*14.),f))); }
+  return c+s*vec3(.34,.08,.80)*.55*smoothstep(.4,1.1,r)/(1.+r*r*.6)*exp(-r*.18);
+}
+
+/* ---- the void: a dead star, and too much information ---- */
+vec3 voidBG(vec2 p){
+  vec2 q=p-vec2(uAsp*.5,.65); float r=length(q), a=atan(q.y,q.x);
+  float rush=exp(-uDomT*1.1);
+  float R=.265*ease_(uDomT);
+  vec2 s=q*(1.+.055*R/(r*r+.02));                       // light bends near the star
+  vec3 c=vec3(.004,.005,.016);
+  float n=fbm(s*2.4+uT*.02), n2=fbm(s*5.+n*2.-uT*.03);
+  c+=vec3(.05,.12,.34)*pow(n,2.)*1.5+vec3(.32,.12,.42)*pow(n2*n,2.)*2.4+vec3(.05,.35,.4)*pow(1.-n,5.)*n2*2.;
+  for(int i=0;i<3;i++){ float f=float(i), z=fract(uT*.025+f/3.); vec2 g=s*mix(30.,9.,z)+f*17.;
+    vec2 id=floor(g), u=fract(g)-.5; float h=hash(id);
+    vec2 of=(vec2(hash(id+3.),hash(id+7.))-.5)*.7;
+    c+=step(.80,h)*mix(vec3(.6,.75,1.),vec3(1.,.9,.95),hash(id+1.))*.0028/(dot(u-of,u-of)+.0015)*sin(z*3.14159)*smoothstep(.5,.2,length(u-of)); }
+  float cells=floor((a+3.14159)*46.), h=hash(vec2(cells,2.));   // streams of information
+  float u=abs(fract((a+3.14159)*46.)-.5);
+  float run=fract(h*7.-log(r+.02)*.55-uT*(.25+.5*h)*1.0-rush*2.5);
+  c+=mix(vec3(.45,.7,1.2),vec3(1.1,.8,1.3),h)*smoothstep(.16,.0,u)*pow(run,9.)*step(.45,h)*(.35+5.*rush)*smoothstep(.12,.7,r);
+  float ring=exp(-abs(r-R*1.06)*62.), halo=exp(-max(r-R,0.)*9.);
+  float sw=fbm(vec2(cos(a),sin(a))*2.2+vec2(r*9.-uT*.55,uT*.2));
+  c+=halo*vec3(.16,.28,.85)*(.25+sw)*.6;
+  c=mix(c,vec3(0.),smoothstep(R*1.02,R*.96,r));
+  c+=ring*vec3(1.15,1.2,1.5)*(.65+.7*sw)*step(.001,R);
+  vec2 dq=rot(-.20)*q; float dr=length(vec2(dq.x,dq.y*7.5));  // the disc, seen nearly edge on
+  float band=smoothstep(R*1.25,R*1.7,dr)*smoothstep(R*4.6,R*1.8,dr);
+  float da=atan(dq.y*7.5,dq.x), sp=fbm(vec2(cos(da-uT*.5+dr*5.),sin(da-uT*.5+dr*5.))*3.+dr*16.);
+  float front=max(smoothstep(.006,-.006,dq.y),smoothstep(R*.96,R*1.02,r));
+  c+=band*front*(.10+pow(sp,1.8)*2.1)*mix(vec3(1.05,.95,1.2),vec3(.22,.28,1.1),smoothstep(R*1.4,R*3.8,dr))*.85;
+  return c;
+}
+
+/* ---- the shrine: my own building, not the one from the show ---- */
+float eave(vec2 p, float w, float h){                    // curved roof with lifted corners
+  float x=abs(p.x)/w; float lift=h*.75*pow(x,4.);
+  float top=h*(1.25-1.15*pow(x,.55))+lift, bot=lift*.85-.004;
+  return step(x,1.)*step(bot,p.y)*step(p.y,max(top,bot+.012));
+}
+vec2 temple(vec2 p){                                     // x = solid, y = lit window
+  float s=0., l=0.; float ax=abs(p.x);
+  s=max(s,step(ax,.80)*step(p.y,.035)); s=max(s,step(ax,.70)*step(p.y,.065));
+  float y=.065, w=.60;
+  for(int i=0;i<4;i++){
+    float bh=.125-.016*float(i), bw=w*.70;
+    float wall=step(ax,bw)*step(y,p.y)*step(p.y,y+bh);
+    s=max(s,wall);
+    float cx=mod(p.x+bw,.075)-.0375, cy=(p.y-y)/bh;
+    float win=wall*step(abs(cx),.026)*step(.16,cy)*step(cy,.80);
+    win*=step(.0035,abs(cx))*step(.05,abs(cy-.5));
+    l=max(l,win);
+    s=max(s,eave(p-vec2(0.,y+bh-.012),w,.085));
+    y+=bh+.045; w*=.76;
+  }
+  s=max(s,step(ax,.007)*step(y-.03,p.y)*step(p.y,y+.12));
+  for(int i=0;i<3;i++) s=max(s,step(ax,.024-.005*float(i))*step(abs(p.y-y-.03-.028*float(i)),.004));
+  vec2 g=vec2(ax-.98,p.y);                               // gates either side
+  s=max(s,step(abs(abs(g.x)-.105+.02*g.y),.013)*step(g.y,.40)*step(0.,g.y));
+  s=max(s,step(abs(g.y-.31),.011)*step(abs(g.x),.135));
+  s=max(s,step(abs(g.y-.40-1.6*g.x*g.x),.017)*step(abs(g.x),.185));
+  return vec2(s,l);
+}
+vec3 shrineSky(vec2 p){
+  float h=p.y; vec2 q=p-vec2(uAsp*.5,.70);
+  float n=fbm(p*2.+vec2(uT*.05,-uT*.03)), n2=fbm(p*vec2(3.,6.)+n*2.2+uT*.04);
+  vec3 c=mix(vec3(.62,.045,.02),vec3(.055,.0,.012),smoothstep(.1,1.,h+(n-.5)*.5));
+  c+=vec3(.75,.10,.03)*pow(n2,3.)*1.3;
+  float r=length(q);
+  c=mix(c,vec3(1.05,.15,.04)*(.62+.55*fbm(q*7.)),smoothstep(.303,.297,r));
+  c+=vec3(.95,.13,.04)*exp(-max(r-.3,0.)*5.5)*.6;
+  return c*(1.-.45*smoothstep(.45,.7,n2));
+}
+vec3 shrineAt(vec2 p){
+  vec3 c=shrineSky(p); vec2 q=(p-vec2(uAsp*.5,.17))/.92; q.y*=1.;
+  vec2 t=temple(q);
+  float fog=smoothstep(.34,-.02,q.y);
+  vec3 wall=mix(vec3(.020,.003,.006),vec3(.30,.025,.015),fog*.55);
+  c=mix(c,wall,t.x);
+  return mix(c,vec3(1.9,.62,.16)*(.72+.28*ns(vec2(floor(q.x*13.),floor(uT*7.)))),t.y);
+}
+vec3 shrineBG(vec2 p){
+  float H=.17;
+  if(p.y>H) return shrineAt(p);
+  float z=H-p.y, k=ns(vec2(p.x*7./(z+.06)*.12+uT*.15,1./(z+.03)*2.4-uT*1.1))-.5;
+  vec3 c=shrineAt(vec2(p.x+k*.05*(1.+z*5.),H+z*1.05+k*.03));
+  c=c*vec3(.66,.42,.45)+vec3(.09,.0,.006);
+  return c+vec3(.9,.2,.1)*pow(max(k,0.)*2.,8.)*.5;
+}
+void main(){
+  vec2 p=v*vec2(uAsp,1.)+uShake;
+  float cutGlow=0., cutDark=0.;
+  for(int i=0;i<8;i++){ vec4 k=uCut[i]; if(k.w<0.) continue;
+    vec2 dir=vec2(cos(k.z),sin(k.z)), d=p-k.xy; float side=dot(d,vec2(-dir.y,dir.x)), al=dot(d,dir);
+    float open=smoothstep(0.,.05,k.w)*exp(-k.w*4.5);
+    float rn=smoothstep(-1.4,1.4,al+3.2*k.w/.09-2.);
+    float th=.0055*exp(-k.w*7.)*(1.-smoothstep(.35,1.25,abs(al)))*rn;
+    cutGlow+=smoothstep(th+.0016,th*.35,abs(side))*step(.0004,th)*2.4+exp(-abs(side)*90.)*th*70.;
+    cutDark=max(cutDark,smoothstep(.010,.0,abs(side))*open*.7);
+    p+=dir*sign(side)*.020*open; }
+  vec2 w=p;                                              // bend the room
+  { vec2 d=uBlue.xy-p; float r=length(d)/uBlue.z; w-=-d*uBlue.w*.62*exp(-r*r*.075)/(1.+r*.35); }
+  { vec2 d=p-uRed.xy; float r=length(d)/uRed.z; w-=d*uRed.w*.50*exp(-r*r*.09)*(1.+.35*sin(r*5.-uT*14.)); }
+  { vec2 d=p-uPur.xy; float l=length(d), r=l/uPur.z; w+=rot(uPur.w*1.3*exp(-r*r*.22))*d-d; }
+
+  float me=who(w);
+  vec3 c=cam(w);
+  float reg=0., edge=0.;
+  if(uDom>.5){
+    float far=length(vec2(uAsp,1.))*1.1, d=length(p-uDomO)+(fbm(p*5.+uT)-.5)*.10;
+    reg=smoothstep(0.,.03,uDomP*far-d); edge=exp(-abs(uDomP*far-d)*26.)*step(.002,uDomP)*step(uDomP,.995);
+  }
+  float lum=dot(c,vec3(.3,.59,.11));
+  if(reg>0.){
+    vec2 bgP=mix(p,w,.8);
+    vec3 bg=uDom<1.5?voidBG(bgP):shrineBG(bgP);
+    float e=.012, rim=clamp(me*4.-who(w+vec2(e,0.))-who(w-vec2(e,0.))-who(w+vec2(0.,e))-me,0.,1.);
+    vec3 fg;
+    if(uDom<1.5){ fg=mix(vec3(lum),c,.42)*vec3(.62,.74,1.12)*.95; fg+=rim*vec3(.75,.9,1.5)*1.0; }
+    else { fg=mix(vec3(lum),c,.40)*vec3(1.18,.52,.42)*.95; fg+=rim*vec3(1.5,.28,.08)*1.0; }
+    c=mix(c,mix(bg,fg,me),reg);
+  }
+  c*=1.-uDim*.55*(1.-reg*.8);
+  c+=edge*(uDom<1.5?vec3(1.4,1.5,2.):vec3(2.,.35,.1));
+
+  { float a=length(p-uBlue.xy), b=length(p-uRed.xy), g=length(p-uPur.xy);   // light the room
+    vec3 alb=clamp(cam(w),.03,1.)*(.55+.45*me);
+    c+=alb*(uBlue.w*vec3(.10,.42,1.25)*exp(-a*3.6)+uRed.w*vec3(1.3,.13,.07)*exp(-b*3.6)+uPur.w*vec3(.65,.2,1.4)*exp(-g*2.1)*1.25); }
+
+  if(uLink>.01){                                         // arcs between blue and red
+    vec2 ab=uRed.xy-uBlue.xy; float L=length(ab)+1e-4; vec2 u=ab/L, d=p-uBlue.xy;
+    float h=dot(d,u)/L, y=dot(d,vec2(-u.y,u.x));
+    if(h>0.&&h<1.) for(int i=0;i<3;i++){ float f=float(i);
+      float j=(fbm(vec2(h*L*13.+f*31.,floor(uT*18.)*1.7+f*5.))-.47)*.26*sin(h*3.14159);
+      c+=mix(vec3(.3,.6,1.6),vec3(1.6,.3,.35),h)*.0016/(abs(y-j)+.0011)*uLink*(.35+.65*step(.4,hash(vec2(floor(uT*18.),f)))); }
+  }
+  if(uBlue.w>.003) c=blue(c,p-uBlue.xy,uBlue.z,uBlue.w);
+  if(uRed.w>.003)  c=red(c,p-uRed.xy,uRed.z,uRed.w);
+  if(uPur.w>.003)  c=purple(c,p-uPur.xy,uPur.z,uPur.w);
+
+  if(uErase>.001){                                       // what it touched is gone, then comes back
+    float n=fbm(p*4.5)*.75+fbm(p*17.)*.25, k=uClear*1.25-.12;
+    float gone=smoothstep(k-.02,k+.02,n)*uErase, ed=exp(-abs(n-k)*30.)*uErase*step(.001,uClear)*(1.-smoothstep(.85,1.,uClear));
+    c=mix(c,vec3(.012,.0,.03)+vec3(.20,.04,.42)*pow(fbm(p*3.+uT*.6),3.),gone);
+    c+=ed*vec3(.95,.30,1.7)*1.5;
+  }
+  c*=1.-cutDark; c+=cutGlow*vec3(1.05,.93,.9);
+  o=vec4(max(c,0.),1.);
+}`.replace('/* ---- the void', 'float ease_(float t){ t=clamp(t*.7,0.,1.); return 1.-pow(1.-t,3.); }\n/* ---- the void');
+
+const BLUR = `#version 300 es
+precision highp float; in vec2 v; out vec4 o; uniform sampler2D uTex; uniform vec2 uDir; uniform float uCutoff;
+void main(){ vec3 c=vec3(0.); float w[5]=float[](.227,.194,.121,.054,.016);
+  for(int i=-4;i<=4;i++){ vec3 t=min(texture(uTex,v+uDir*float(i)*1.35).rgb,vec3(6.));
+    if(uCutoff>0.) t*=smoothstep(uCutoff,uCutoff+.55,max(t.r,max(t.g,t.b)));
+    c+=t*w[abs(i)]; } o=vec4(c,1.); }`;
+
+const FINAL = `#version 300 es
+precision highp float; in vec2 v; out vec4 o;
+uniform sampler2D uTex,uB1,uB2,uB3,uTxt; uniform float uAsp,uAb,uTxtA,uTxtW,uT,uBloom; uniform vec3 uFlash;
+float hash(vec2 p){ p=fract(p*vec2(123.34,456.21)); p+=dot(p,p+45.32); return fract(p.x*p.y); }
+void main(){
+  vec2 d=(v-.5)*uAb;
+  vec3 c=vec3(texture(uTex,v-d).r,texture(uTex,v).g,texture(uTex,v+d).b);
+  c+=uBloom*(texture(uB1,v).rgb*.30+texture(uB2,v).rgb*.28+texture(uB3,v).rgb*.40);
+  c+=uFlash;
+  float ex=max(max(c.r,max(c.g,c.b))-1.,0.); c+=ex*.28;   // very bright turns white
+  vec3 hi=.72+.28*(1.-exp(-(c-.72)/.28)); c=mix(c,hi,step(.72,c));
+  vec2 q=v-.5; c*=1.-dot(q,q)*.42;
+  if(uTxtA>0.){ float w=uTxtA*(1.-smoothstep(uTxtW-.12,uTxtW,.8-v.y*.6)); vec4 k=texture(uTxt,v)*w;
+    float sh=texture(uTxt,v+vec2(.0015,.0025)).a+texture(uTxt,v+vec2(-.002,.002)).a; c=c*(1.-min(sh*w*.6,.7))*(1.-k.a)+k.rgb; }
+  c+=(hash(v*913.+fract(uT)*7.)-.5)*.022;
+  o=vec4(c,1.);
+}`;
+const PVS = `#version 300 es
+in vec4 a; in vec4 b; uniform float uAsp,uH; out vec4 k; void main(){ k=b; gl_Position=vec4(a.x/uAsp*2.-1.,a.y*2.-1.,0.,1.); gl_PointSize=max(1.5,a.z*uH); }`;
+const PFS = `#version 300 es
+precision mediump float; in vec4 k; out vec4 o; void main(){ vec2 d=gl_PointCoord-.5; float r=dot(d,d)*4.; o=vec4(k.rgb*k.a*exp(-r*4.)*step(r,1.),0.); }`;
+
+/* ───────────────────────────── renderer ───────────────────────────── */
+const gl = view.getContext('webgl2', { alpha: false, antialias: false, preserveDrawingBuffer: false, powerPreference: 'high-performance' });
+if (!gl) { $('msg').textContent = 'This browser has no WebGL 2, which the effects need. Try a current version of Chrome or Edge.'; $('start').disabled = $('demo').disabled = true; throw new Error('no webgl2'); }
+const HDR = gl.getExtension('EXT_color_buffer_float') || gl.getExtension('EXT_color_buffer_half_float');
+gl.getExtension('OES_texture_float_linear');
+function program(vs, fs) {
+  const p = gl.createProgram();
+  for (const [t, s] of [[gl.VERTEX_SHADER, vs], [gl.FRAGMENT_SHADER, fs]]) {
+    const h = gl.createShader(t); gl.shaderSource(h, s); gl.compileShader(h);
+    if (!gl.getShaderParameter(h, gl.COMPILE_STATUS)) throw new Error(gl.getShaderInfoLog(h));
+    gl.attachShader(p, h);
+  }
+  gl.bindAttribLocation(p, 0, 'a'); gl.bindAttribLocation(p, 1, 'b'); gl.linkProgram(p);
+  if (!gl.getProgramParameter(p, gl.LINK_STATUS)) throw new Error(gl.getProgramInfoLog(p));
+  const u = {}, n = gl.getProgramParameter(p, gl.ACTIVE_UNIFORMS);
+  for (let i = 0; i < n; i++) { const a = gl.getActiveUniform(p, i).name; u[a.replace('[0]', '')] = gl.getUniformLocation(p, a); }
+  return { p, u };
+}
+const P = { scene: program(VS, SCENE), blur: program(VS, BLUR), fin: program(VS, FINAL), pts: program(PVS, PFS) };
+const quad = gl.createVertexArray(); gl.bindVertexArray(quad);
+gl.bindBuffer(gl.ARRAY_BUFFER, gl.createBuffer()); gl.bufferData(gl.ARRAY_BUFFER, new Float32Array([-1, -1, 3, -1, -1, 3]), gl.STATIC_DRAW);
+gl.enableVertexAttribArray(0); gl.vertexAttribPointer(0, 2, gl.FLOAT, false, 0, 0);
+function texture() {
+  const t = gl.createTexture(); gl.bindTexture(gl.TEXTURE_2D, t);
+  for (const [k, v] of [[gl.TEXTURE_MIN_FILTER, gl.LINEAR], [gl.TEXTURE_MAG_FILTER, gl.LINEAR], [gl.TEXTURE_WRAP_S, gl.CLAMP_TO_EDGE], [gl.TEXTURE_WRAP_T, gl.CLAMP_TO_EDGE]]) gl.texParameteri(gl.TEXTURE_2D, k, v);
+  return t;
+}
+function target(w, h) {
+  const t = texture();
+  if (HDR) gl.texImage2D(gl.TEXTURE_2D, 0, gl.RGBA16F, w, h, 0, gl.RGBA, gl.HALF_FLOAT, null);
+  else gl.texImage2D(gl.TEXTURE_2D, 0, gl.RGBA8, w, h, 0, gl.RGBA, gl.UNSIGNED_BYTE, null);
+  const f = gl.createFramebuffer(); gl.bindFramebuffer(gl.FRAMEBUFFER, f);
+  gl.framebufferTexture2D(gl.FRAMEBUFFER, gl.COLOR_ATTACHMENT0, gl.TEXTURE_2D, t, 0);
+  return { t, f, w, h };
+}
+let rec = null;
+const camTex = texture(), maskTex = texture(), txtTex = texture();
+let RT = null, W = 0, H = 0, ASP = 16 / 9, quality = 1;
+function resize(aspect) {
+  ASP = aspect;
+  const h = Math.round(Math.min(CFG.maxHeight, Math.max(540, innerHeight * Math.min(devicePixelRatio || 1, 1.5))) * quality / 2) * 2;
+  const w = Math.round(h * ASP / 2) * 2;
+  if ((w === W && h === H) || (rec && RT)) return;      // never change size mid-recording
+  W = view.width = w; H = view.height = h;
+  if (RT) for (const r of [RT.main, ...RT.b.flat()]) { gl.deleteTexture(r.t); gl.deleteFramebuffer(r.f); }
+  const s = k => [target(Math.ceil(W / k), Math.ceil(H / k)), target(Math.ceil(W / k), Math.ceil(H / k))];
+  RT = { main: target(W, H), b: [s(4), s(8), s(20)] };
+  title.redraw();
+}
+const bind = (i, t, u) => { gl.activeTexture(gl.TEXTURE0 + i); gl.bindTexture(gl.TEXTURE_2D, t); gl.uniform1i(u, i); };
+
+/* ───────────────────────────── title lettering (drawn into the picture, so recordings keep it) ───────────────────────────── */
+const title = {
+  cv: document.createElement('canvas'), now: null, t0: 0,
+  TEXT: {
+    purple: ['虚式茈', 'Hollow Technique', 'Purple', '#f0dcff'],
+    void: ['無量空処', 'Domain Expansion', 'Unlimited Void', '#f2f6ff'],
+    shrine: ['伏魔御廚子', 'Domain Expansion', 'Malevolent Shrine', '#ffe4d6'],
+  },
+  show(k) { this.now = k; this.t0 = T; this.redraw(); },
+  redraw() {
+    if (!this.now || !W) return;
+    const [jp, a, b, col] = this.TEXT[this.now], c = this.cv, x = c.getContext('2d');
+    c.width = W; c.height = H; x.clearRect(0, 0, W, H); x.fillStyle = col;
+    const s = Math.min(H * .72 / jp.length, W * .13, H * .17); x.textAlign = 'center'; x.textBaseline = 'middle';
+    x.font = `800 ${s}px "Shippori Mincho B1","Hiragino Mincho ProN","Yu Mincho","Noto Serif CJK JP",serif`;
+    [...jp].forEach((ch, i) => x.fillText(ch, W - s * .95, H * .09 + s * (.5 + i * 1.04)));
+    x.textAlign = 'left'; x.textBaseline = 'alphabetic';
+    let bs = Math.min(H * .105, W * .085);
+    x.font = `800 ${bs}px "Shippori Mincho B1",Georgia,serif`; x.fillText(b, W * .045, H * .90);
+    x.font = `700 ${bs * .36}px "Zen Kaku Gothic New",system-ui,sans-serif`; x.fillText(a, W * .049, H * .90 - bs * 1.02);
+    gl.activeTexture(gl.TEXTURE0); gl.bindTexture(gl.TEXTURE_2D, txtTex);
+    gl.pixelStorei(gl.UNPACK_FLIP_Y_WEBGL, true); gl.pixelStorei(gl.UNPACK_PREMULTIPLY_ALPHA_WEBGL, true);
+    gl.texImage2D(gl.TEXTURE_2D, 0, gl.RGBA, gl.RGBA, gl.UNSIGNED_BYTE, c);
+    gl.pixelStorei(gl.UNPACK_PREMULTIPLY_ALPHA_WEBGL, false);
+  },
+};
+for (const s of ['虚式茈無量空処伏魔御廚子', 'Hollow Purple']) document.fonts?.load(`800 80px "Shippori Mincho B1"`, s).then(() => title.redraw()).catch(() => {});
+
+/* ───────────────────────────── particles ───────────────────────────── */
+const N = 2600, pt = Array.from({ length: N }, () => ({ l: 0 })); let pn = 0;
+const pbuf = new Float32Array(N * 8), pvao = gl.createVertexArray(), pvbo = gl.createBuffer();
+gl.bindVertexArray(pvao); gl.bindBuffer(gl.ARRAY_BUFFER, pvbo); gl.bufferData(gl.ARRAY_BUFFER, pbuf.byteLength, gl.DYNAMIC_DRAW);
+gl.enableVertexAttribArray(0); gl.vertexAttribPointer(0, 4, gl.FLOAT, false, 32, 0);
+gl.enableVertexAttribArray(1); gl.vertexAttribPointer(1, 4, gl.FLOAT, false, 32, 16);
+const rnd = (a = 1, b = 0) => b + Math.random() * (a - b);
+function emit(kind, x, y, vx, vy, life, size, r, g, b) { Object.assign(pt[pn = (pn + 1) % N], { kind, x, y, vx, vy, l: life, L: life, s: size, r, g, b }); }
+function stepParticles(dt) {
+  const { blue: B, red: R, pur: U } = S; let k = 0;
+  const count = q => Math.floor(q * dt) + (Math.random() < (q * dt) % 1 ? 1 : 0);
+  for (let i = count(260 * B.s); i--;) { const a = rnd(6.283), d = B.r * rnd(5.5, 2.4); emit(1, B.x + Math.cos(a) * d, B.y + Math.sin(a) * d, 0, 0, rnd(1.1, .5), rnd(.013, .005), .2, .65, 1.5); }
+  for (let i = count(230 * R.s); i--;) { const a = rnd(6.283), v = rnd(.75, .18); emit(0, R.x + Math.cos(a) * R.r * .8, R.y + Math.sin(a) * R.r * .8, Math.cos(a) * v, Math.sin(a) * v, rnd(.75, .25), rnd(.014, .005), 1.6, .25, .12); }
+  for (let i = count(420 * U.s); i--;) { const a = rnd(6.283), d = U.r * rnd(4.2, 1.2); emit(2, U.x + Math.cos(a) * d, U.y + Math.sin(a) * d, 0, 0, rnd(1.1, .4), rnd(.015, .005), rnd(1.3, .7), .35, 1.6); }
+  if (S.dom.kind === 'shrine') for (let i = count(90 * S.dom.p); i--;) emit(3, rnd(ASP), rnd(.25, -.02), rnd(.05, -.05), rnd(.22, .06), rnd(4.5, 2), rnd(.012, .004), 1.7, rnd(.6, .2), .08);
+  if (S.dom.kind === 'void') for (let i = count(40 * S.dom.p); i--;) emit(3, rnd(ASP), rnd(1), rnd(.02, -.02), rnd(.02, -.02), rnd(4, 1.5), rnd(.008, .003), .7, .85, 1.5);
+  for (const p of pt) {
+    if (p.l <= 0) continue;
+    p.l -= dt;
+    if (p.kind === 1 || p.kind === 2) {
+      const o = p.kind === 1 ? B : U, dx = o.x - p.x, dy = o.y - p.y, d = Math.hypot(dx, dy) + .001, f = p.kind === 1 ? 2.3 : .9, sw = p.kind === 1 ? 1.1 : 2.6;
+      p.vx += (dx / d * f - dy / d * sw * .55) * dt * 1.9; p.vy += (dy / d * f + dx / d * sw * .55) * dt * 1.9;
+      if (d < o.r * .55) p.l = Math.min(p.l, .05);
+    } else if (p.kind === 3) p.vx += Math.sin(T * 1.7 + p.y * 9 + p.s * 900) * dt * .08;
+    p.x += p.vx * dt; p.y += p.vy * dt;
+    const a = Math.min(1, p.l / p.L * 2.2) * Math.min(1, (p.L - p.l) * 9);
+    pbuf.set([p.x, p.y, p.s, 0, p.r, p.g, p.b, a], k * 8); k++;
+  }
+  return k;
+}
+
+/* ───────────────────────────── state ───────────────────────────── */
+let T = 0, running = false, demoMode = false, facing = 'user', simulate = null;
+const orb = () => ({ x: -9, y: -9, r: .06, s: 0, on: false, seen: -9, size: .2 });
+const S = {
+  blue: orb(), red: orb(), pur: orb(), mode: 'free', t: 0, mid: { x: 0, y: 0 }, ang: 0, gap: 0,
+  dom: { kind: null, p: 0, t: 0, x: 0, y: 0, closing: false }, cuts: [], nextCut: 0,
+  shake: 0, flash: [0, 0, 0], erase: 0, clear: 0, ab: 0,
+  chargeCross: 0, chargeJoin: 0, chargeFist: 0, openFor: 0, newFor: 0, apart: -9, near: null, cool: 0,
+};
+const flash = (r, g, b) => { S.flash = [r, g, b]; };
+
+/* ───────────────────────────── reading the hands ─────────────────────────────
+   Turns 21 landmarks into a few plain facts. lm: x to the right as displayed, y up,
+   in units of picture height. w: MediaPipe's metric 3D landmarks (or null).        */
+const seg = (a, b, c, d) => { const o = (p, q, r) => (q.x - p.x) * (r.y - p.y) - (q.y - p.y) * (r.x - p.x); return o(a, b, c) * o(a, b, d) < 0 && o(c, d, a) * o(c, d, b) < 0; };
+function readHand(lm, w) {
+  const W3 = w || lm, d3 = (a, b) => Math.hypot(a.x - b.x, a.y - b.y, (a.z || 0) - (b.z || 0));
+  const size = Math.max(hyp(lm[0], lm[9]), hyp(lm[5], lm[17]) * 1.25, .02);
+  const straight = i => {                                // 1 = straight finger, -1 = folded back
+    const [m, p, t] = [W3[i], W3[i + 1], W3[i + 3]], a = [p.x - m.x, p.y - m.y, (p.z || 0) - (m.z || 0)], b = [t.x - p.x, t.y - p.y, (t.z || 0) - (p.z || 0)];
+    return (a[0] * b[0] + a[1] * b[1] + a[2] * b[2]) / (Math.hypot(...a) * Math.hypot(...b) + 1e-9);
+  };
+  const out = i => d3(W3[i + 3], W3[0]) / (d3(W3[i + 1], W3[0]) + 1e-9);
+  const up = i => straight(i) > .55 && out(i) > 1.08;
+  const [I, M, R, L] = [5, 9, 13, 17].map(up);
+  const ax = { x: lm[17].x - lm[5].x, y: lm[17].y - lm[5].y }, al = Math.hypot(ax.x, ax.y) + 1e-6;
+  const along = (a, b) => ((b.x - a.x) * ax.x + (b.y - a.y) * ax.y) / al;
+  const knuckle = Math.max(along(lm[5], lm[9]), size * .12), tips = along(lm[8], lm[12]);
+  const loose = i => straight(i) > .25 && out(i) > 1.0;
+  const crossed = loose(5) && loose(9) && !R && !L && al > size * .25 && hyp(lm[8], lm[12]) < size * .62
+    && (tips < knuckle * CFG.crossGap || seg(lm[6], lm[8], lm[10], lm[12]));
+  const c = { x: (lm[0].x + lm[5].x + lm[17].x) / 3, y: (lm[0].y + lm[5].y + lm[17].y) / 3 };
+  const dir = { x: lm[8].x - lm[5].x, y: lm[8].y - lm[5].y }, dl = Math.hypot(dir.x, dir.y) + 1e-6;
+  return {
+    size, c, lm, tip: { x: lm[8].x + dir.x / dl * size * .34, y: lm[8].y + dir.y / dl * size * .34 },
+    fingers: [I, M, R, L], crossed,
+    point: I && !M && !R && !L, open: I && M && R && L, fist: !I && !M && !R && !L && out(5) < .95 && out(9) < .95, long: M && R,
+    midTip: { x: (lm[12].x + lm[16].x) / 2, y: (lm[12].y + lm[16].y) / 2 },
+  };
+}
+function dedupe(hs) {                                    // the tracker sometimes reports one hand twice
+  if (hs.length < 2) return hs;
+  let m = 0; for (let i = 0; i < 21; i++) m += hyp(hs[0].lm[i], hs[1].lm[i]) / 21;
+  return m < hs[0].size * .45 ? [hs[0]] : hs;
+}
+function joined(hs) {
+  if (hs.length === 2) {
+    const [a, b] = hs, s = (a.size + b.size) / 2, d = hyp(a.c, b.c) / s;
+    if (d > 1.7) S.apart = T;
+    const both = (a.long || b.long) && !(a.point && b.point) && !a.crossed && !b.crossed;
+    const yes = T - S.apart < 4 && (both && d < CFG.joinDist && hyp(a.midTip, b.midTip) < s * .75 || d < .6 && (a.long || b.long));
+    if (both && d < 2.8) { S.near = { t: T, x: (a.c.x + b.c.x) / 2, y: (a.c.y + b.c.y) / 2, s }; return yes; }
+    if (yes) return true;
+  }
+  /* pressed palms usually read as one hand, sometimes plus a ghost: trust the approach we just saw */
+  return !!S.near && T - S.near.t < 1.4 && hs.some(h => h.long && !h.crossed && !h.point && hyp(h.c, S.near) < S.near.s * 1.1);
+}
+
+/* ───────────────────────────── technique logic ───────────────────────────── */
+function follow(o, h, dt) {
+  const k = o.on ? 1 - Math.exp(-dt * 22) : 1;
+  o.x = mix(o.x, h.tip.x, k); o.y = mix(o.y, h.tip.y, k); o.r = mix(o.r, clamp(h.size * .30, .036, .085), o.on ? k * .4 : 1);
+  if (!o.on) sound.orb(o === S.blue); o.on = true; o.seen = T; o.size = h.size;
+}
+function logic(hs, dt) {
+  const { blue: B, red: R, pur: U, dom: D } = S; S.t += dt; S.cool -= dt;
+
+  if (S.mode === 'free') {
+    const pts = S.cool > 0 ? [] : hs.filter(h => h.point), left = [...pts];
+    for (const o of [B, R].filter(o => o.on)) {
+      left.sort((a, b) => hyp(a.tip, o) - hyp(b.tip, o));
+      if (left[0] && hyp(left[0].tip, o) < .42) follow(o, left.shift(), dt);
+    }
+    left.sort((a, b) => a.tip.x - b.tip.x);
+    S.newFor = left.length ? S.newFor + dt : 0;          // ignore one-frame ghosts
+    if (S.newFor < .09) left.length = 0;
+    if (left.length === 2) { follow(B, left[0], dt); follow(R, left[1], dt); }
+    else if (left.length === 1) { const o = B.on ? R : R.on ? B : left[0].tip.x < ASP / 2 ? B : R; if (!o.on) follow(o, left[0], dt); }
+    for (const o of [B, R]) { if (o.on && T - o.seen > .4) o.on = false; o.s = clamp(o.s + dt * (o.on ? 2.2 : -3.2)); }
+    S.gap = hyp(B, R);
+    const reach = clamp((B.size + R.size) / 2 * CFG.fuseDist, .16, .34), hidden = Math.max(T - B.seen, T - R.seen) > .1;
+    if (B.s > .7 && R.s > .7 && B.on && R.on && S.gap < reach * (hidden ? 1.6 : 1)) {   // touching hands hide each other
+      S.mode = 'fuse'; S.t = 0; S.mid = { x: (B.x + R.x) / 2, y: (B.y + R.y) / 2 }; S.ang = Math.atan2(B.y - R.y, B.x - R.x);
+      S.r0 = (B.r + R.r) / 2; sound.fuse();
+    }
+  } else if (S.mode === 'fuse') {                        // once they touch, it plays itself: joined hands hide each other
+    const k = S.t / CFG.fuseTime, a = S.ang + Math.pow(k, 2.4) * 26, d = S.gap / 2 * (1 + .5 * Math.sin(k * 3.14)) * (1 - Math.pow(k, 3));
+    S.mid = track(hs, S.mid, dt, 6);
+    B.x = S.mid.x + Math.cos(a) * d; B.y = S.mid.y + Math.sin(a) * d; R.x = S.mid.x - Math.cos(a) * d; R.y = S.mid.y - Math.sin(a) * d;
+    B.r = R.r = S.r0 * (1 - .35 * k); S.shake = Math.max(S.shake, k * .35);
+    if (k >= 1) {
+      Object.assign(U, { x: S.mid.x, y: S.mid.y, r: S.r0 * .3, s: 1, on: true, seen: T }); B.s = R.s = 0; B.on = R.on = false;
+      S.mode = 'hold'; S.t = 0; S.openFor = 0; S.shake = 1; flash(1.5, 1.1, 1.9); title.show('purple'); sound.purple(); burst(U.x, U.y, 260);
+    }
+  } else if (S.mode === 'hold') {
+    const m = track(hs, U, dt, 12); U.x = m.x; U.y = m.y; if (hs.length) U.seen = T;
+    const big = clamp((hs[0]?.size ?? .22) * .52, .075, .14);
+    U.r = mix(U.r, big * (1 + .05 * Math.sin(T * 9)), 1 - Math.exp(-dt * 5));
+    S.shake = Math.max(S.shake, .10);
+    S.openFor = S.t > .7 && hs.some(h => h.open) ? S.openFor + dt : 0;
+    if (S.openFor > .10) fire();
+    else if (T - U.seen > 3.5) { U.s -= dt * 2; if (U.s <= 0) reset(); }
+  } else if (S.mode === 'fire') {
+    const t = S.t;
+    if (t < .32) U.r = mix(S.r0, S.r0 * .42, ease(t / .32));
+    else { const k = clamp((t - .32) / .62); U.r = S.r0 * .42 + Math.pow(k, 2.7) * 2.6; const e = 1 - Math.exp(-dt * 3.2); U.x = mix(U.x, ASP / 2, e); U.y = mix(U.y, .5, e); }
+    if (t > .32 && !S.boom) { S.boom = true; sound.fire(); burst(U.x, U.y, 500); }
+    if (t > .32 && t < 1.7) S.shake = Math.max(S.shake, 1.5 * (1 - (t - .32) / 1.6));
+    if (t > .86 && !S.erase) { S.erase = 1; flash(2.2, 1.6, 2.8); }
+    if (t > .94) U.s = clamp(1 - (t - .94) / .45);
+    S.clear = clamp((t - 1.7) / (CFG.fireTime - 1.7));
+    if (t > CFG.fireTime) reset();
+  }
+
+  /* domains */
+  const busy = S.mode !== 'free' || B.s > .3 || R.s > .3;
+  const fill = (k, yes, hold) => S[k] = clamp(S[k] + (yes ? dt / hold : -dt * .9));
+  const cr = hs.find(h => h.crossed);
+  fill('chargeCross', cr && !busy && D.kind !== 'void', CFG.holdCross);
+  fill('chargeJoin', joined(hs) && !busy && D.kind !== 'shrine', CFG.holdTogether);
+  if (S.chargeCross >= 1 && cr) expand('void', cr.tip.x, cr.tip.y);
+  if (S.chargeJoin >= 1) expand('shrine', S.near?.x ?? ASP / 2, S.near?.y ?? .4);
+  if (D.kind) {
+    D.t += dt;
+    D.p = D.closing ? D.p - dt * 1.5 : clamp(D.p + dt * mix(.35, 1.5, D.p) );
+    fill('chargeFist', D.t > 2.5 && !D.closing && hs.some(h => h.fist), CFG.holdFist);
+    if (!D.closing && (D.t > CFG.domainTime || S.chargeFist >= 1)) collapse();
+    if (D.p <= 0 && D.closing) { D.kind = null; S.chargeFist = 0; }
+    if (D.kind === 'shrine' && D.t > 1.5 && !D.closing && T > S.nextCut) {
+      const barrage = (D.t % 5) > 3.1; S.nextCut = T + (barrage ? rnd(.13, .05) : rnd(.95, .35));
+      S.cuts.push([rnd(ASP * .85, ASP * .15), rnd(.85, .2), rnd(1.25, -1.25) + (Math.random() < .3 ? 1.57 : 0), T]);
+      if (S.cuts.length > 8) S.cuts.shift(); S.shake = Math.max(S.shake, .28); sound.cut();
+    }
+  }
+}
+function track(hs, from, dt, speed) {                    // follow whichever hands are visible
+  if (!hs.length) return from;
+  const near = hs.filter(h => hyp(h.tip, from) < .5); if (!near.length) return from;
+  const g = near.map(h => h.open ? { x: h.lm[9].x, y: h.lm[9].y + h.size * .5 } : h.tip), k = 1 - Math.exp(-dt * speed);
+  const x = g.reduce((s, a) => s + a.x, 0) / g.length, y = g.reduce((s, a) => s + a.y, 0) / g.length;
+  return { x: mix(from.x, x, k), y: mix(from.y, y, k) };
+}
+function fire() { S.mode = 'fire'; S.t = 0; S.r0 = S.pur.r; S.boom = false; sound.charge(); }
+function reset() { Object.assign(S, { mode: 'free', t: 0, erase: 0, clear: 0, cool: .8 }); S.pur.s = 0; S.pur.on = false; for (const o of [S.blue, S.red]) { o.s = 0; o.on = false; } }
+function expand(kind, x, y) {
+  Object.assign(S.dom, { kind, x, y, p: .001, t: 0, closing: false }); S.chargeCross = S.chargeJoin = S.chargeFist = 0; S.cuts = []; S.near = null;
+  S.shake = 1; flash(...(kind === 'void' ? [1.1, 1.2, 1.6] : [1.5, .25, .1])); title.show(kind); sound.domain(kind);
+}
+function collapse() { if (S.dom.kind && !S.dom.closing) { S.dom.closing = true; S.cuts = []; sound.close(); } }
+function burst(x, y, n) { for (let i = 0; i < n; i++) { const a = rnd(6.283), v = rnd(1.7, .15); emit(0, x, y, Math.cos(a) * v, Math.sin(a) * v, rnd(1.2, .3), rnd(.018, .005), 1.2, .5, 1.8); } }
+
+/* keyboard / button casting: plays scripted hands through the same logic */
+const fake = (x, y, kind, size = .24) => ({ size, c: { x, y: y - size }, tip: { x, y }, midTip: { x, y }, lm: Array.from({ length: 21 }, () => ({ x, y: y - size * .5 })), fingers: [], point: kind === 'point', open: kind === 'open' });
+function script(t) {
+  const cx = ASP / 2, w = ASP * .27, k = ease((t - 1.3) / 1.1);
+  if (t < 2.7) return [fake(cx - mix(w, .06, k), .58 + .015 * Math.sin(t * 3), 'point'), fake(cx + mix(w, .06, k), .58 + .015 * Math.cos(t * 3), 'point')];
+  if (t < 5.8) return [fake(cx - .05, .56, 'hold')];
+  return t < 6.6 ? [fake(cx - .05, .56, 'open')] : null;
+}
+function cast(k) {
+  if (S.mode === 'fire') return;
+  sound.wake();
+  if (k === 'purple') { if (S.mode === 'free') { reset(); S.cool = 0; simulate = T; } else if (S.mode === 'hold') fire(); }
+  else if (S.dom.kind === k) collapse(); else expand(k, ASP / 2, .5);
+}
+
+/* ───────────────────────────── drawing a frame ───────────────────────────── */
+let handCount = 0;
+function draw(dt) {
+  const k = stepParticles(dt), { blue: B, red: R, pur: U, dom: D } = S, link = S.mode === 'fuse' ? 1 : B.s * R.s * clamp(1.25 - S.gap / .55);
+  S.shake *= Math.exp(-dt * 4.2); S.flash = S.flash.map(v => v * Math.exp(-dt * 5.5)); S.cuts = S.cuts.filter(c => T - c[3] < 1.1);
+  const calm = matchMedia('(prefers-reduced-motion:reduce)').matches ? .15 : 1;
+  const sh = S.shake * S.shake * .016 * calm;
+  let { p, u } = P.scene; gl.disable(gl.BLEND); gl.bindVertexArray(quad);
+  gl.bindFramebuffer(gl.FRAMEBUFFER, RT.main.f); gl.viewport(0, 0, W, H); gl.useProgram(p);
+  bind(0, camTex, u.uCam); bind(1, maskTex, u.uMask);
+  gl.uniform1f(u.uAsp, ASP); gl.uniform1f(u.uT, T % 600); gl.uniform1f(u.uDim, clamp(Math.max(B.s, R.s, U.s) * .8 + (S.mode === 'fuse' ? .25 : 0)));
+  gl.uniform1f(u.uLink, link); gl.uniform1f(u.uErase, S.erase); gl.uniform1f(u.uClear, S.clear);
+  gl.uniform1f(u.uHasMask, body.ready ? 1 : 0); gl.uniform1f(u.uMirror, facing === 'user' ? 1 : 0);
+  gl.uniform2f(u.uShake, rnd(sh, -sh), rnd(sh, -sh));
+  for (const [n, o] of [['uBlue', B], ['uRed', R], ['uPur', U]]) gl.uniform4f(u[n], o.x, o.y, Math.max(o.r * mix(.35, 1, ease(o.s)), .001), Math.max(o.s, 0));
+  gl.uniform1f(u.uDom, D.kind ? (D.kind === 'void' ? 1 : 2) : 0); gl.uniform1f(u.uDomP, ease(D.p)); gl.uniform1f(u.uDomT, D.t); gl.uniform2f(u.uDomO, D.x, D.y);
+  const cuts = new Float32Array(32).fill(-1); S.cuts.forEach((c, i) => cuts.set([c[0], c[1], c[2], T - c[3]], i * 4)); gl.uniform4fv(u.uCut, cuts);
+  gl.drawArrays(gl.TRIANGLES, 0, 3);
+
+  if (k) {
+    ({ p, u } = P.pts); gl.useProgram(p); gl.enable(gl.BLEND); gl.blendFunc(gl.ONE, gl.ONE); gl.bindVertexArray(pvao);
+    gl.bindBuffer(gl.ARRAY_BUFFER, pvbo); gl.bufferSubData(gl.ARRAY_BUFFER, 0, pbuf, 0, k * 8);
+    gl.uniform1f(u.uAsp, ASP); gl.uniform1f(u.uH, H); gl.drawArrays(gl.POINTS, 0, k); gl.disable(gl.BLEND); gl.bindVertexArray(quad);
+  }
+  ({ p, u } = P.blur); gl.useProgram(p); let src = RT.main;
+  RT.b.forEach(([a, b], i) => {
+    gl.viewport(0, 0, a.w, a.h);
+    gl.bindFramebuffer(gl.FRAMEBUFFER, a.f); bind(0, src.t, u.uTex); gl.uniform1f(u.uCutoff, i ? 0 : .85); gl.uniform2f(u.uDir, 1 / a.w, 0); gl.drawArrays(gl.TRIANGLES, 0, 3);
+    gl.bindFramebuffer(gl.FRAMEBUFFER, b.f); bind(0, a.t, u.uTex); gl.uniform1f(u.uCutoff, 0); gl.uniform2f(u.uDir, 0, 1 / a.h); gl.drawArrays(gl.TRIANGLES, 0, 3);
+    src = b;
+  });
+  ({ p, u } = P.fin); gl.useProgram(p); gl.bindFramebuffer(gl.FRAMEBUFFER, null); gl.viewport(0, 0, W, H);
+  bind(0, RT.main.t, u.uTex); RT.b.forEach((b, i) => bind(i + 1, b[1].t, u['uB' + (i + 1)])); bind(4, txtTex, u.uTxt);
+  const tt = title.now ? T - title.t0 : 99, ta = title.now ? ease((tt - .25) / .35) * (1 - ease((tt - 3.4) / .8)) : 0;
+  gl.uniform1f(u.uAsp, ASP); gl.uniform1f(u.uAb, (S.shake * .012 + .0006) * calm); gl.uniform1f(u.uT, T); gl.uniform1f(u.uTxtA, ta); gl.uniform1f(u.uTxtW, 1.0 * clamp(tt / .9) + .13);
+  gl.uniform1f(u.uBloom, Math.max(D.p, clamp(Math.max(B.s, R.s, U.s, S.erase)))); gl.uniform3fv(u.uFlash, S.flash.map(v => v * (calm < 1 ? .2 : 1)));
+  gl.drawArrays(gl.TRIANGLES, 0, 3);
+}
+
+/* ───────────────────────────── tracking (MediaPipe, on this device) ───────────────────────────── */
+const hands = { task: null, last: -1, list: [] };
+const body = { task: null, ready: false, buf: null, out: null, flip: null, n: 0 };
+async function loadTracking() {
+  const v = await import(CFG.tasks + '/vision_bundle.mjs');
+  const files = await v.FilesetResolver.forVisionTasks(CFG.tasks + '/wasm');
+  const make = async (K, model, opt) => {
+    try { return await K.createFromOptions(files, { baseOptions: { modelAssetPath: model, delegate: 'GPU' }, runningMode: 'VIDEO', ...opt }); }
+    catch (e) { console.warn('GPU tracking unavailable, using CPU', e); return K.createFromOptions(files, { baseOptions: { modelAssetPath: model, delegate: 'CPU' }, runningMode: 'VIDEO', ...opt }); }
+  };
+  hands.task = await make(v.HandLandmarker, CFG.handModel, { numHands: 2, minHandDetectionConfidence: .35, minHandPresenceConfidence: .45, minTrackingConfidence: .45 });
+  try { body.task = await make(v.ImageSegmenter, CFG.bodyModel, { outputConfidenceMasks: true, outputCategoryMask: false }); }
+  catch (e) { console.warn('body cut-out unavailable', e); say('Hands are ready. The body cut-out did not load, so domains use a soft outline.'); }
+}
+function track2(now) {
+  if (video.readyState < 2 || video.currentTime === hands.last) return;
+  hands.last = video.currentTime; body.n++;
+  gl.pixelStorei(gl.UNPACK_FLIP_Y_WEBGL, true); gl.activeTexture(gl.TEXTURE0); gl.bindTexture(gl.TEXTURE_2D, camTex); gl.texImage2D(gl.TEXTURE_2D, 0, gl.RGBA, gl.RGBA, gl.UNSIGNED_BYTE, video);
+  if (hands.task) {
+    const r = hands.task.detectForVideo(video, now), flip = facing === 'user';
+    hands.list = dedupe(r.landmarks.map((l, i) => readHand(l.map(q => ({ x: (flip ? 1 - q.x : q.x) * ASP, y: 1 - q.y, z: q.z })), r.worldLandmarks?.[i])));
+  }
+  const wanted = S.dom.kind || S.chargeCross > .05 || S.chargeJoin > .05 || S.near || !body.ready;
+  if (body.task && wanted && body.n % 2 === 0) body.task.segmentForVideo(small(), now, r => {
+    const m = r.confidenceMasks?.[r.confidenceMasks.length - 1]; if (m) setMask(m.getAsFloat32Array(), m.width, m.height);
+  });
+}
+const tiny = document.createElement('canvas'), tinyX = tiny.getContext('2d');
+function small() {                                       // the mask comes back at input size, so hand it a small picture
+  const w = 320, h = Math.round(320 * video.videoHeight / video.videoWidth); if (tiny.width !== w || tiny.height !== h) { tiny.width = w; tiny.height = h; }
+  tinyX.drawImage(video, 0, 0, w, h); return tiny;
+}
+function setMask(a, w, h) {
+  if (!body.buf || body.buf.length !== w * h) { body.buf = new Float32Array(w * h); body.out = new Uint8Array(w * h); body.flip = null; }
+  if (body.flip === null) {                              // some builds give background confidence: the top corners tell
+    let s = 0, n = 0; for (let y = 0; y < h * .12; y++) for (let x = 0; x < w * .1; x++) { s += a[y * w + x] + a[y * w + w - 1 - x]; n += 2; }
+    let c = 0, m = 0; for (let y = h * .6 | 0; y < h * .9; y++) for (let x = w * .4 | 0; x < w * .6; x++) { c += a[y * w + x]; m++; }
+    body.flip = s / n > c / m + .3;
+  }
+  const { buf, out } = body, k = body.ready ? .6 : 1;
+  for (let i = 0; i < a.length; i++) { const v = body.flip ? 1 - a[i] : a[i]; buf[i] += (v - buf[i]) * k; out[i] = buf[i] * 255; }
+  gl.activeTexture(gl.TEXTURE1); gl.bindTexture(gl.TEXTURE_2D, maskTex); gl.pixelStorei(gl.UNPACK_FLIP_Y_WEBGL, true); gl.pixelStorei(gl.UNPACK_ALIGNMENT, 1);
+  gl.texImage2D(gl.TEXTURE_2D, 0, gl.R8, w, h, 0, gl.RED, gl.UNSIGNED_BYTE, out); gl.pixelStorei(gl.UNPACK_ALIGNMENT, 4); body.ready = true;
+}
+
+/* ───────────────────────────── stand-in room for the intro and the preview ───────────────────────────── */
+function standIn(person) {
+  const c = document.createElement('canvas'), w = c.width = 1280, h = c.height = Math.round(1280 / ASP), x = c.getContext('2d');
+  let g = x.createLinearGradient(0, 0, w, h); g.addColorStop(0, '#4a4653'); g.addColorStop(1, '#1c1a22'); x.fillStyle = g; x.fillRect(0, 0, w, h);
+  x.strokeStyle = 'rgba(255,255,255,.07)'; x.lineWidth = 2;
+  for (let i = 0; i < w; i += 64) { x.beginPath(); x.moveTo(i, 0); x.lineTo(i, h); x.stroke(); } for (let i = 0; i < h; i += 64) { x.beginPath(); x.moveTo(0, i); x.lineTo(w, i); x.stroke(); }
+  const m = document.createElement('canvas'); m.width = 256; m.height = 256; const y = m.getContext('2d'); y.fillStyle = '#000'; y.fillRect(0, 0, 256, 256);
+  if (person) {
+    const fig = (q, W2, H2) => { const u = H2, cx = W2 / 2; q.beginPath(); q.ellipse(cx, u * .47, u * .105, u * .135, 0, 0, 7); q.fill();
+      q.beginPath(); q.moveTo(cx - u * .055, u * .56); q.lineTo(cx + u * .055, u * .56); q.lineTo(cx + u * .07, u * .66); q.bezierCurveTo(cx + u * .26, u * .69, cx + u * .30, u * .78, cx + u * .33, u * 1.02); q.lineTo(cx - u * .33, u * 1.02); q.bezierCurveTo(cx - u * .30, u * .78, cx - u * .26, u * .69, cx - u * .07, u * .66); q.fill(); };
+    g = x.createLinearGradient(w * .35, 0, w * .65, 0); g.addColorStop(0, '#77717f'); g.addColorStop(1, '#3b3742'); x.fillStyle = g; fig(x, w, h);
+    y.save(); y.scale(256 / w, 256 / h); y.fillStyle = '#fff'; fig(y, w, h); y.restore();
+  }
+  gl.pixelStorei(gl.UNPACK_FLIP_Y_WEBGL, true); gl.activeTexture(gl.TEXTURE0); gl.bindTexture(gl.TEXTURE_2D, camTex); gl.texImage2D(gl.TEXTURE_2D, 0, gl.RGBA, gl.RGBA, gl.UNSIGNED_BYTE, c);
+  const px = y.getImageData(0, 0, 256, 256).data, a = new Float32Array(65536); for (let i = 0; i < 65536; i++) a[i] = px[i * 4] / 255;
+  body.flip = false; body.ready = false; body.buf = new Float32Array(65536); body.out = new Uint8Array(65536); setMask(a, 256, 256);
+}
+function attract(t) {                                    // the intro: blue and red circling, never quite touching
+  const cx = ASP * (ASP > 1 ? .69 : .56), cy = ASP > 1 ? .60 : .47, d = .20 + .055 * Math.sin(t * .5), a = t * .42, z = ASP > 1 ? 1 : .6;
+  Object.assign(S.blue, { x: cx + Math.cos(a) * d * 1.35 * z, y: cy + Math.sin(a) * d * z, r: .098 * z, s: ease(t / 1.2) });
+  Object.assign(S.red, { x: cx - Math.cos(a) * d * 1.35 * z, y: cy - Math.sin(a) * d * z, r: .092 * z, s: ease(t / 1.2) });
+  S.gap = hyp(S.blue, S.red);
+}
+
+/* ───────────────────────────── sound (all synthesised) ───────────────────────────── */
+const sound = {
+  ac: null, out: null, tap: null, on: true, noise: null,
+  wake() {
+    if (this.ac) { this.ac.resume(); return; }
+    try {
+      const a = this.ac = new (window.AudioContext || window.webkitAudioContext)(), n = this.noise = a.createBuffer(1, a.sampleRate * 3, a.sampleRate), d = n.getChannelData(0);
+      for (let i = 0; i < d.length; i++) d[i] = Math.random() * 2 - 1;
+      const c = a.createDynamicsCompressor(); this.out = a.createGain(); this.out.gain.value = .75; this.tap = a.createMediaStreamDestination(); this.out.connect(c); c.connect(a.destination); c.connect(this.tap);
+      const len = a.sampleRate * 2.8, ir = a.createBuffer(2, len, a.sampleRate); for (let ch = 0; ch < 2; ch++) { const q = ir.getChannelData(ch); for (let i = 0; i < len; i++) q[i] = (Math.random() * 2 - 1) * Math.pow(1 - i / len, 3); }
+      this.wet = a.createConvolver(); this.wet.buffer = ir; const wg = a.createGain(); wg.gain.value = .5; this.wet.connect(wg); wg.connect(this.out);
+    } catch (e) { this.ac = null; }
+  },
+  env(g, t, v, at, dur) { g.gain.setValueAtTime(.0001, t); g.gain.exponentialRampToValueAtTime(v, t + at); g.gain.exponentialRampToValueAtTime(.0001, t + dur); },
+  tone(type, f0, f1, v, at, dur, delay = 0) {
+    if (!this.ac || !this.on) return; const a = this.ac, t = a.currentTime + delay, o = a.createOscillator(), g = a.createGain(); o.type = type;
+    o.frequency.setValueAtTime(f0, t); o.frequency.exponentialRampToValueAtTime(f1, t + dur); this.env(g, t, v, at, dur); o.connect(g); g.connect(this.out); g.connect(this.wet); o.start(t); o.stop(t + dur + .05);
+  },
+  hiss(f0, f1, q, v, at, dur, delay = 0, type = 'bandpass') {
+    if (!this.ac || !this.on) return; const a = this.ac, t = a.currentTime + delay, s = a.createBufferSource(), f = a.createBiquadFilter(), g = a.createGain(); s.buffer = this.noise; s.loop = true;
+    f.type = type; f.Q.value = q; f.frequency.setValueAtTime(f0, t); f.frequency.exponentialRampToValueAtTime(f1, t + dur); this.env(g, t, v, at, dur); s.connect(f); f.connect(g); g.connect(this.out); g.connect(this.wet); s.start(t, Math.random() * 2); s.stop(t + dur + .05);
+  },
+  orb(b) { if (!running) return; b ? (this.tone('sine', 90, 210, .35, .25, 1.1), this.hiss(3000, 300, 3, .25, .4, .9)) : (this.tone('sawtooth', 160, 70, .12, .03, .8), this.hiss(400, 3500, 2, .3, .05, .7)); },
+  fuse() { this.tone('sine', 60, 420, .4, 1.2, 1.75); this.tone('sawtooth', 110, 880, .08, 1.4, 1.7); this.hiss(300, 7000, 2, .35, 1.4, 1.7); },
+  purple() { this.tone('sine', 150, 34, .9, .01, 1.6); this.tone('triangle', 311, 308, .14, .3, 3.2); this.tone('triangle', 466, 470, .10, .3, 3.2); this.hiss(5000, 200, 1, .5, .01, 1.1); },
+  charge() { this.hiss(400, 9000, 4, .5, .28, .34); this.tone('sine', 300, 60, .4, .2, .36); },
+  fire() { this.tone('sine', 120, 22, 1.2, .01, 2.6); this.tone('square', 70, 25, .25, .01, 1.2); this.hiss(9000, 70, .6, 1.1, .02, 2.4, 0, 'lowpass'); },
+  domain(k) {
+    if (k === 'void') { this.tone('sine', 70, 38, .9, .02, 2.4); this.hiss(200, 8000, 1.5, .5, .7, 1.4); [220, 329.6, 493.9, 740].forEach((f, i) => this.tone('sine', f, f * 1.004, .10, 1.4, 8, .3 + i * .18)); }
+    else { [0, .42, .84].forEach((d, i) => { this.tone('sine', 105, 32, 1, .005, .9 + i * .5, d); this.hiss(900, 90, .7, .5, .005, .25, d, 'lowpass'); }); [73.4, 77.8, 110].forEach(f => this.tone('sawtooth', f, f * .995, .055, 1.2, 7, .8)); }
+  },
+  cut() { this.hiss(rnd(9000, 5000), 1600, 5, .55, .004, .16); this.tone('triangle', rnd(3400, 2300), 1100, .06, .002, .22); },
+  close() { this.hiss(6000, 120, 1, .4, .02, .9); this.tone('sine', 220, 45, .35, .02, .9); },
+};
+
+/* ───────────────────────────── recording ───────────────────────────── */
+function record() {
+  if (rec) { rec.stop(); return; }
+  sound.wake();
+  const type = ['video/mp4;codecs=avc1.640033,mp4a.40.2', 'video/mp4;codecs=avc1.640028,mp4a.40.2', 'video/mp4;codecs=avc1.42E01E,mp4a.40.2', 'video/mp4;codecs=avc1.640033,opus', 'video/webm;codecs=vp9,opus', 'video/webm'].find(t => window.MediaRecorder?.isTypeSupported(t));
+  if (!type) return say('This browser cannot record. Use a screen recorder instead.');
+  quality = Math.max(quality, .8); resizeFor();
+  const st = view.captureStream(60); sound.tap?.stream.getAudioTracks().forEach(t => st.addTrack(t));
+  const parts = []; 
+  rec = new MediaRecorder(st, { mimeType: type, videoBitsPerSecond: 16e6 });
+  rec.ondataavailable = e => e.data.size && parts.push(e.data);
+  rec.onstop = () => {
+    const ext = type.includes('mp4') ? 'mp4' : 'webm', a = document.createElement('a'); a.href = URL.createObjectURL(new Blob(parts, { type })); a.download = `handseal.${ext}`; a.click();
+    setTimeout(() => URL.revokeObjectURL(a.href), 3e4); rec = null; $('rec').textContent = 'Record'; $('rec').classList.remove('on'); say(`Saved handseal.${ext} to your downloads.`);
+  };
+  rec.start(500); $('rec').textContent = 'Stop'; $('rec').classList.add('on');
+}
+
+/* ───────────────────────────── loop ───────────────────────────── */
+let prev = 0, slow = 0, seen = 0, noteT, idleT, started = 0;
+function frame(now) {
+  requestAnimationFrame(frame); if (!manual) tick(now, Math.min(.05, (now - prev) / 1000 || .016)); prev = now;
+}
+let manual = false;
+function tick(now, dt) {
+  T += dt;
+  if (!running) { resizeFor(); attract(T); draw(dt); return; }
+  if (!demoMode) track2(now);
+  resizeFor();
+  let hs = hands.list;
+  if (simulate !== null) { const s = script(T - simulate); if (s) hs = s; else simulate = null; }
+  if (S.near && T - S.near.t > 1.8) S.near = null;
+  logic(hs, dt); draw(dt);
+  $('c-purple').style.setProperty('--p', S.mode === 'free' ? Math.min(S.blue.s, S.red.s) * .6 + (S.blue.s + S.red.s) * .2 : 1);
+  $('c-void').style.setProperty('--p', S.dom.kind === 'void' ? 1 : S.chargeCross); $('c-shrine').style.setProperty('--p', S.dom.kind === 'shrine' ? 1 : S.chargeJoin);
+  if (hs.length && !seen) seen = T;
+  if (!rec && !demoMode && T - started > 4) { slow = dt > .029 ? slow + dt : Math.max(0, slow - dt * 2); if (slow > 2.5 && quality > .55) { quality *= .82; slow = 0; } }
+  if (!$('dbg').hidden) debug(hs, dt);
+}
+function resizeFor() { resize(!running || demoMode ? clamp(innerWidth / innerHeight, .5, 2.2) : (video.videoWidth || 16) / (video.videoHeight || 9)); }
+function debug(hs, dt) {
+  $('dbg').textContent = `${Math.round(1 / dt)} fps  ${W}x${H}  mode ${S.mode}  domain ${S.dom.kind || '-'}\ncross ${S.chargeCross.toFixed(2)}  join ${S.chargeJoin.toFixed(2)}  fist ${S.chargeFist.toFixed(2)}  body ${body.task ? 'on' : 'off'}\n` +
+    hs.map((h, i) => `hand ${i + 1}: index ${+!!h.fingers[0]} middle ${+!!h.fingers[1]} ring ${+!!h.fingers[2]} little ${+!!h.fingers[3]}  ${['point', 'open', 'crossed', 'fist'].filter(k => h[k]).join(' ') || '-'}`).join('\n');
+}
+function say(t, ms = 5000) { $('note').textContent = t; $('note').classList.add('on'); clearTimeout(noteT); noteT = setTimeout(() => $('note').classList.remove('on'), ms); }
+function wakeHud() { $('hud').classList.remove('idle'); clearTimeout(idleT); idleT = setTimeout(() => $('hud').classList.add('idle'), 3500); }
+
+async function openCamera() {
+  video.srcObject?.getTracks().forEach(t => t.stop());
+  video.srcObject = await navigator.mediaDevices.getUserMedia({ audio: false, video: { facingMode: facing, width: { ideal: 1280 }, height: { ideal: 720 }, frameRate: { ideal: 60, min: 24 } } })
+    .catch(e => { if (e.name === 'OverconstrainedError') return navigator.mediaDevices.getUserMedia({ video: true }); throw e; });
+  await video.play();
+}
+function begin() {
+  reset(); S.cool = 0; Object.assign(S.blue, orb()); Object.assign(S.red, orb()); for (const p of pt) p.l = 0;
+  running = true; started = T; document.body.classList.remove('attract'); $('intro').hidden = true; $('hud').hidden = false; wakeHud();
+}
+$('start').onclick = async () => {
+  const msg = $('msg'), b = $('start'); sound.wake(); b.disabled = true;
+  try {
+    if (!navigator.mediaDevices?.getUserMedia) throw Object.assign(new Error(), { name: 'Insecure' });
+    msg.textContent = 'Waiting for camera permission.'; await openCamera();
+  } catch (e) {
+    b.disabled = false;
+    msg.textContent = {
+      NotAllowedError: 'Camera access is blocked here. If this is a chat preview, download the file and open it in Chrome. Otherwise allow the camera from the icon in the address bar.',
+      NotFoundError: 'No camera was found. Plug one in, or use the preview.', NotReadableError: 'Another app is using the camera. Close it and try again.',
+      Insecure: 'The camera needs https or localhost. Host the page, or open the file directly in Chrome.',
+    }[e.name] || `The camera did not start (${e.name}).`; return;
+  }
+  try { msg.textContent = 'Loading hand tracking, about 20 MB the first time.'; await loadTracking(); }
+  catch (e) { console.error(e); begin(); body.ready = false; say('Hand tracking did not load. Check your connection and reload. Keys 1, 2 and 3 still work.', 9000); return; }
+  body.ready = false; body.flip = null; begin(); say('Point both index fingers up to start.');
+};
+$('demo').onclick = () => { sound.wake(); demoMode = true; begin(); standIn(true); say('Press 1, 2 or 3, or use the buttons below.'); $('flip').hidden = true; };
+$('cast').onclick = e => { const b = e.target.closest('button'); if (b) cast(b.id.slice(2)); };
+$('rec').onclick = record;
+$('snd').onclick = () => { sound.on = !sound.on; $('snd').setAttribute('aria-pressed', sound.on); };
+$('flip').onclick = async () => { facing = facing === 'user' ? 'environment' : 'user'; try { await openCamera(); body.flip = null; } catch { facing = 'user'; await openCamera().catch(() => {}); say('No second camera was found.'); } };
+$('full').onclick = () => document.fullscreenElement ? document.exitFullscreen() : document.documentElement.requestFullscreen?.().catch(() => say('Full screen is not available here.'));
+addEventListener('pointermove', wakeHud); addEventListener('pointerdown', wakeHud);
+addEventListener('keydown', e => {
+  if (!running || e.repeat || e.ctrlKey || e.metaKey || e.altKey) return;
+  const k = e.key.toLowerCase(); ({ 1: () => cast('purple'), 2: () => cast('void'), 3: () => cast('shrine'), escape: collapse, r: record, m: () => $('snd').click(), f: () => $('full').click(), d: () => $('dbg').hidden = !$('dbg').hidden })[k]?.();
+});
+let rs; addEventListener('resize', () => { clearTimeout(rs); rs = setTimeout(() => { if (!running || demoMode) { resizeFor(); standIn(demoMode); } }, 150); });
+
+resizeFor(); standIn(false); requestAnimationFrame(frame);
+/* test hook: step the clock by hand */
+window.__hp = { S, CFG, readHand, dedupe, cast, step(n, dt = 1 / 30) { manual = true; for (let i = 0; i < n; i++) tick(performance.now(), dt); }, hands, body, feed(h) { hands.list = h; }, get size() { return [W, H, quality]; } };
+</script>
+</body>
+</html>

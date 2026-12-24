@@ -1,0 +1,42 @@
+# Handseal
+
+Cast techniques with your bare hands and a webcam. Handseal tracks your fingers in the browser and turns hand signs into real-time effects that bend, light and replace the room around you.
+
+**Live:** https://ameer-sys.github.io/handseal/
+
+## Signs
+
+| Technique | Sign |
+|---|---|
+| Hollow Purple | Point one index finger up on each hand, then touch the tips together |
+| Release it | Open your hand |
+| Unlimited Void | Cross your index and middle finger on one hand |
+| Malevolent Shrine | Start with your hands apart, then press them together |
+| Close a domain | Make a fist |
+
+## Keys
+
+`1` `2` `3` cast each technique, `Esc` closes a domain, `R` records, `M` mutes, `F` goes full screen, `D` shows what the tracker sees.
+
+## How it works
+
+- **Hand tracking:** MediaPipe Hand Landmarker gives 21 points per hand. Plain geometry on those points decides which sign you are making.
+- **Body cut-out:** MediaPipe Selfie Segmenter keeps you in front while the background is replaced.
+- **Effects:** WebGL 2 shaders for space distortion, lighting, the void and the shrine, plus GPU-drawn particles and bloom.
+- **Sound:** synthesised live with the Web Audio API. There are no audio files.
+
+Video is processed on your device and never uploaded. The tracking models download when the camera starts.
+
+## Run it locally
+
+```bash
+git clone https://github.com/Ameer-sys/handseal
+cd handseal
+python -m http.server 8000
+```
+
+Then open http://localhost:8000 in Chrome. Sensitivity settings are in `CFG` at the top of the script in `index.html`.
+
+## Credit
+
+An unofficial fan project inspired by *Jujutsu Kaisen* by Gege Akutami. All visuals and sounds here are original. Not affiliated with or endorsed by the rights holders.
