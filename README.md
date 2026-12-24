@@ -10,7 +10,7 @@ Cast techniques with your bare hands and a webcam. Handseal tracks your fingers 
 |---|---|
 | Hollow Purple | Point one index finger up on each hand, then touch the tips together |
 | Release it | Open your hand |
-| Unlimited Void | Cross your index and middle finger on one hand |
+| Infinite Void | Cross your index and middle finger on one hand |
 | Malevolent Shrine | Start with your hands apart, then press them together |
 | Close a domain | Make a fist |
 
@@ -22,6 +22,7 @@ Cast techniques with your bare hands and a webcam. Handseal tracks your fingers 
 
 - **Hand tracking:** MediaPipe Hand Landmarker gives 21 points per hand. Plain geometry on those points decides which sign you are making.
 - **Body cut-out:** MediaPipe Selfie Segmenter keeps you in front while the background is replaced.
+- **Face paint:** MediaPipe Face Landmarker finds your irises and skin. Infinite Void lights your eyes blue. Malevolent Shrine turns them red and grows an original curse mark up one side of your face. Blinking puts the eyes out, and your hands pass in front.
 - **Effects:** WebGL 2 shaders for space distortion, lighting, the void and the shrine, plus GPU-drawn particles and bloom.
 - **Sound:** synthesised live with the Web Audio API. There are no audio files.
 
