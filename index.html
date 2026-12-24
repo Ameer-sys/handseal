@@ -110,8 +110,6 @@ const CFG = {
   joinDist: 1.25,       // palm distance (in palm lengths) counted as joined
   fuseDist: 1.0,        // how near blue and red must be to fuse (palm lengths)
   eyeGlow: 1.0,         // brightness of the eyes in a domain (0 = off)
-  markGlow: 1.0,        // brightness of the curse mark (0 = off)
-  markSide: 'right',    // which side of your face carries the mark: 'left' or 'right'
   fuseTime: 1.7, fireTime: 3.4, domainTime: 18,
 };
 
@@ -144,7 +142,7 @@ $('signs').innerHTML = [
   ['point', 'Hollow Purple', 'Point one index finger up on each hand. Touch the tips to fuse blue and red.'],
   ['open', 'Release purple', 'Once it has formed, open your hand to fire.'],
   ['cross', 'Infinite Void', 'Cross your index and middle finger on one hand. Your eyes turn blue.'],
-  ['join', 'Malevolent Shrine', 'Start with both hands apart, then press them together. A curse mark spreads.'],
+  ['join', 'Malevolent Shrine', 'Start with both hands apart, then press them together. Your eyes turn red.'],
 ].map(([i, b, s]) => `<li>${ICON[i]}<div><b>${b}</b><span>${s}</span></div></li>`).join('');
 $('cast').innerHTML = [
   ['purple', 'point', '#b46bff', 'Hollow Purple (key 1)'],
@@ -165,7 +163,7 @@ uniform vec2 uShake;
 uniform vec4 uBlue, uRed, uPur;          // x, y, radius, strength
 uniform float uDom, uDomP, uDomT;        // 0 none / 1 void / 2 shrine, spread, age
 uniform vec2 uDomO;
-uniform sampler2D uFace; uniform vec4 uFaceBox;   // face paint: x, y, size, strength
+uniform sampler2D uFace; uniform vec4 uFaceBox;   // eyes: x, y, size, strength
 uniform vec4 uCut[8];                    // x, y, angle, age (<0 = off)
 
 float hash(vec2 p){ p=fract(p*vec2(123.34,456.21)); p+=dot(p,p+45.32); return fract(p.x*p.y); }
@@ -678,17 +676,12 @@ function cast(k) {
   else if (S.dom.kind === k) collapse(); else expand(k, ASP / 2, .5);
 }
 
-/* ───────────────────────────── face paint: eyes and curse mark ─────────────────────────────
+/* ───────────────────────────── glowing eyes ─────────────────────────────
    Drawn on a small canvas that covers just the face, then lit and bloomed by the scene shader. */
 const EYES = [
   { iris: [468, 469, 470, 471, 472], lid: [33, 246, 161, 160, 159, 158, 157, 173, 133, 155, 154, 153, 145, 144, 163, 7] },
   { iris: [473, 474, 475, 476, 477], lid: [263, 466, 388, 387, 386, 385, 384, 398, 362, 382, 381, 380, 374, 373, 390, 249] },
 ];
-/* cracks that climb one side of the face; numbers are face-mesh points, so they stretch with your skin */
-const CRACKS = {
-  right: [[1, 0, [150, 169, 135, 138, 215, 177, 137, 227, 34, 139, 71, 54]], [.75, .30, [215, 213, 192, 187, 205]], [.6, .45, [177, 147, 123, 50]], [.6, .66, [227, 116, 111]], [.5, .12, [135, 210, 211]], [.5, .85, [139, 156, 70]], [.45, .5, [137, 93, 132]], [.4, .42, [192, 214, 207]]],
-  left: [[1, 0, [379, 394, 364, 367, 435, 401, 366, 447, 264, 368, 301, 284]], [.75, .30, [435, 433, 416, 411, 425]], [.6, .45, [401, 376, 352, 280]], [.6, .66, [447, 345, 340]], [.5, .12, [364, 430, 431]], [.5, .85, [368, 383, 300]], [.45, .5, [366, 323, 361]], [.4, .42, [416, 434, 427]]],
-};
 const face = {
   task: null, pts: null, seen: -9, cv: document.createElement('canvas'), size: 512,
   read(lm, flip) {
@@ -702,7 +695,7 @@ const face = {
     const q = Array.from({ length: 478 }, () => ({ x: ASP / 2, y: .53 })); q[10] = { x: ASP / 2, y: .665 }; q[152] = { x: ASP / 2, y: .395 };
     EYES.forEach((e, n) => { const c = { x: ASP / 2 + (n ? 1 : -1) * .043, y: .545 }; e.iris.forEach((i, k) => q[i] = k ? { x: c.x + [.011, 0, -.011, 0][k - 1], y: c.y + [0, .011, 0, -.011][k - 1] } : c);
       e.lid.forEach((i, k) => { const a = k / 16 * 6.283; q[i] = { x: c.x - Math.cos(a) * .024, y: c.y + Math.sin(a) * .0095 }; }); });
-    q.fake = true; this.pts = q; this.seen = T;
+    this.pts = q; this.seen = T;
   },
   paint() {
     const D = S.dom, on = D.kind && this.pts && T - this.seen < .5 ? ease((D.t - .5) / .7) * ease(D.p * 1.5) : 0;
@@ -711,7 +704,6 @@ const face = {
     const N = this.size, c = this.cv, x = c.getContext('2d'); if (c.width !== N) c.width = c.height = N;
     const to = p => [(p.x - x0) / box * N, N - (p.y - y0) / box * N], shrine = D.kind === 'shrine';
     x.clearRect(0, 0, N, N); x.lineCap = x.lineJoin = 'round';
-    if (shrine && !q.fake && CFG.markGlow > 0) this.mark(x, to, h / box * N, D.t);
     if (CFG.eyeGlow > 0) for (const e of EYES) this.eye(x, to, q, e, shrine);
     x.globalCompositeOperation = 'destination-out'; x.strokeStyle = x.fillStyle = '#000';     // hands pass in front
     for (const hnd of hands.list) { if (!hnd.lm || hnd.lm.length < 21) continue;
@@ -741,25 +733,6 @@ const face = {
     x.restore(); x.save(); x.globalAlpha = open * (.8 + .2 * Math.sin(T * 5));
     g = x.createRadialGradient(cx, cy, r * .5, cx, cy, r * 4.2); g.addColorStop(0, `rgba(${halo},.42)`); g.addColorStop(.35, `rgba(${halo},.14)`); g.addColorStop(1, `rgba(${halo},0)`);
     x.fillStyle = g; x.fillRect(cx - r * 5, cy - r * 5, r * 10, r * 10); x.restore();
-  },
-  mark(x, to, h, t) {
-    const grow = clamp((t - .7) / 1.9), beat = CFG.markGlow * (.78 + .22 * Math.pow(Math.abs(Math.sin(T * 2.6)), 3));
-    const lines = [];
-    CRACKS[CFG.markSide === 'left' ? 'left' : 'right'].forEach(([weight, start, ids], n) => {
-      const pts = ids.map(i => to(this.pts[i])), fine = [];
-      for (let i = 0; i < pts.length - 1; i++) for (let k = 0; k < 4; k++) {               // jagged between mesh points
-        const a = pts[i], b = pts[i + 1], f = k / 4, dx = b[0] - a[0], dy = b[1] - a[1], j = k ? (Math.sin((n * 7 + i * 4 + k) * 91.7) * 43758.5 % 1) * .15 : 0;
-        fine.push([a[0] + dx * f - dy * j, a[1] + dy * f + dx * j]);
-      }
-      fine.push(pts[pts.length - 1]);
-      const show = clamp((grow - start * .8) / .35) * (fine.length - 1); if (show > 0) lines.push([weight, fine, show]);
-    });
-    const pass = (width, color, alpha) => { x.strokeStyle = color; x.globalAlpha = alpha;
-      for (const [weight, p, show] of lines) for (let i = 0; i < show; i++) {
-        const f = Math.min(1, show - i), taper = 1 - .78 * i / (p.length - 1); x.lineWidth = Math.max(.5, h * width * weight * taper);
-        x.beginPath(); x.moveTo(...p[i]); x.lineTo(mix(p[i][0], p[i + 1][0], f), mix(p[i][1], p[i + 1][1], f)); x.stroke(); } };
-    pass(.085, '#ff2a08', .10 * beat); pass(.046, '#120101', .9); pass(.024, '#e01c04', beat); pass(.010, '#ff9a3c', beat);
-    x.globalAlpha = 1;
   },
 };
 
