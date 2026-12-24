@@ -35,7 +35,7 @@ svg.sign{fill:none;stroke-linecap:round;stroke-linejoin:round}
 .alt{padding:12px 18px;text-decoration:underline;text-underline-offset:5px;text-decoration-thickness:1px}
 .row{display:flex;flex-wrap:wrap;gap:8px 12px;align-items:center}
 #msg{min-height:1.5em;margin:12px 0 0;max-width:60ch}
-#signs{display:grid;grid-template-columns:repeat(3,minmax(0,1fr));gap:20px 32px;margin:0;padding:0;list-style:none}
+#signs{display:grid;grid-template-columns:repeat(4,minmax(0,1fr));gap:20px 32px;margin:0;padding:0;list-style:none}
 #signs li{display:grid;grid-template-columns:84px minmax(0,1fr);gap:16px;align-items:center}
 #signs svg{width:84px;height:84px}
 #signs b{display:block;font-size:17px;line-height:1.25}
@@ -57,6 +57,11 @@ svg.sign{fill:none;stroke-linecap:round;stroke-linejoin:round}
 .tools button:hover{background:#241f33}
 .tools button[aria-pressed=true]{background:var(--ink);color:#0b0912}
 #rec.on{background:#e02a2a;color:#fff}
+#clip{position:fixed;left:max(16px,env(safe-area-inset-left));top:max(16px,env(safe-area-inset-top));background:rgba(13,11,20,.92);border-radius:6px;padding:8px;width:176px}
+#clip video{position:static;opacity:1;width:100%;height:auto;max-height:46vh;display:block;border-radius:3px;pointer-events:auto;background:#000}
+#clip div{display:flex;gap:6px;margin-top:8px}
+#clip button{flex:1;border-radius:4px;font-size:15px;background:#241f33}
+#clip #keep{background:var(--ink);color:#0b0912;font-weight:700}
 #note{position:fixed;top:max(16px,env(safe-area-inset-top));left:50%;transform:translateX(-50%);background:rgba(13,11,20,.88);
   padding:9px 18px;border-radius:4px;transition:opacity .4s;opacity:0;pointer-events:none;max-width:92vw;text-align:center}
 #note.on{opacity:1}
@@ -87,10 +92,13 @@ svg.sign{fill:none;stroke-linecap:round;stroke-linejoin:round}
   <div class="tools">
     <button id="rec">Record</button>
     <button id="snd" aria-pressed="true">Sound</button>
+    <button id="rep" aria-pressed="false">Replays</button>
+    <button id="duo" aria-pressed="false">Two players</button>
     <button id="flip">Flip camera</button>
     <button id="full">Full screen</button>
   </div>
 </div>
+<div id="clip" hidden><video id="clipv" loop muted autoplay playsinline></video><div><button id="keep">Save</button><button id="drop">Discard</button></div></div>
 <div id="note" role="status"></div>
 <pre id="dbg" hidden></pre>
 
@@ -105,6 +113,9 @@ const CFG = {
   maxHeight: 900,       // render height cap in pixels
   holdCross: .40,       // seconds the crossed fingers must be held
   holdTogether: .45,    // seconds the joined hands must be held
+  holdWings: .40,       // seconds the wing sign must be held
+  clashPush: .16,       // how fast a held sign pushes the border (screens per second)
+  aimPush: .08,         // how far the hand must travel while firing to aim purple
   holdRock: .40,        // seconds the rock sign must be held
   punchGrow: 1.38,      // how much the fist must grow in a quarter second (lower = easier)
   punchMove: .40,       // or how far it must travel (screen heights)
@@ -139,27 +150,33 @@ const ICON = {
     ${line('M57 62L57 71M65 63L65 71', '#0d0b14', 3)}${line('M34 76L50 72', '#0d0b14', 3)}</svg>`,
   rock: `<svg class="sign" viewBox="0 0 100 100" aria-hidden="true">
     ${hand(['M37 62L30 18', 'M64 62L72 24'], '#ffc65c')}${palm(32, 56, '#ffc65c')}${line('M46 58L46 68M56 58L56 68', '#0d0b14', 3)}${line('M34 78L56 74', '#0d0b14', 3)}</svg>`,
+  wings: `<svg class="sign" viewBox="0 0 100 100" aria-hidden="true">${hand(['M38 72L13 50', 'M63 62L80 26'], '#b9c2e8')}${palm(32, 56, '#b9c2e8')}${line('M42 58L42 68M50 58L50 68M58 58L58 68', '#0d0b14', 3)}</svg>`,
+  clash: `<svg class="sign" viewBox="0 0 100 100" aria-hidden="true"><path d="M46 12A38 38 0 0 0 46 88L40 66L50 52L40 38Z" fill="#22a8ff"/><path d="M56 12A38 38 0 0 1 56 88L50 66L60 52L50 38Z" fill="#ff4a2a"/></svg>`,
   punch: `<svg class="sign" viewBox="0 0 100 100" aria-hidden="true">
-    <rect x="28" y="34" width="44" height="38" rx="12" fill="#6ff0d8"/>${line('M39 36L39 52M50 36L50 52M61 36L61 52', '#0d0b14', 3)}
-    ${line('M50 22L50 8M24 30L13 20M76 30L87 20M20 56L6 58M80 56L94 58', '#6ff0d8', 5)}</svg>`,
+    <rect x="28" y="34" width="44" height="38" rx="12" fill="#b4ff4a"/>${line('M39 36L39 52M50 36L50 52M61 36L61 52', '#0d0b14', 3)}
+    ${line('M50 22L50 8M24 30L13 20M76 30L87 20M20 56L6 58M80 56L94 58', '#b4ff4a', 5)}</svg>`,
   join: `<svg class="sign" viewBox="0 0 100 100" aria-hidden="true">
     ${hand(['M30 66L47 18', 'M70 66L53 18', 'M24 62L34 40L46 44', 'M76 62L66 40L54 44'], '#ff5a43')}
     <rect x="12" y="58" width="34" height="30" rx="11" fill="#ff5a43"/><rect x="54" y="58" width="34" height="30" rx="11" fill="#ff5a43"/></svg>`,
 };
 $('signs').innerHTML = [
   ['point', 'Hollow Purple', 'Point one index finger up on each hand. Touch the tips to fuse blue and red.'],
-  ['open', 'Release purple', 'Once it has formed, open your hand to fire.'],
+  ['open', 'Release purple', 'Open your hand to fire. Push sideways as you open it to aim.'],
   ['cross', 'Infinite Void', 'Cross your index and middle finger on one hand. Your eyes turn blue.'],
   ['join', 'Malevolent Shrine', 'Start with both hands apart, then press them together. Your eyes turn red.'],
   ['rock', 'Resonance', 'Make the rock sign. Then pluck the strings with your fingertips.'],
   ['punch', 'Breakpoint', 'Make a fist and throw a quick punch at the camera.'],
+  ['wings', 'Gloam Moth', 'Stick out your thumb and little finger, like wings. Move your hand to lead it.'],
+  ['clash', 'Domain clash', 'Turn on Two players. Each open a domain, then hold your sign to push back.'],
 ].map(([i, b, s]) => `<li>${ICON[i]}<div><b>${b}</b><span>${s}</span></div></li>`).join('');
 $('cast').innerHTML = [
   ['purple', 'point', '#b46bff', 'Hollow Purple (key 1)'],
   ['void', 'cross', '#dfe6ff', 'Infinite Void (key 2)'],
   ['shrine', 'join', '#ff5a43', 'Malevolent Shrine (key 3)'],
   ['resonance', 'rock', '#ffc65c', 'Resonance (key 4)'],
-  ['hit', 'punch', '#6ff0d8', 'Breakpoint (key 5)'],
+  ['hit', 'punch', '#b4ff4a', 'Breakpoint (key 5)'],
+  ['moth', 'wings', '#b9c2e8', 'Gloam Moth (key 6)'],
+  ['clash', 'clash', '#ffffff', 'Domain clash (key 7)'],
 ].map(([k, i, c, t]) => `<button id="c-${k}" style="--c:${c}" title="${t}" aria-label="${t}">${ICON[i]}</button>`).join('');
 
 /* ───────────────────────────── shaders ───────────────────────────── */
@@ -176,6 +193,8 @@ uniform vec4 uBlue, uRed, uPur;          // x, y, radius, strength
 uniform float uDom, uDomP, uDomT;        // 0 none / 1 void / 2 shrine / 3 resonance, spread, age
 uniform vec2 uDomO;
 uniform sampler2D uFace; uniform vec4 uFaceBox;   // eyes: x, y, size, strength
+uniform float uDom2, uDomT2, uMothT; uniform vec3 uClash; uniform vec4 uMoth;   // second domain; on, border, centre shift; x y size strength
+float gT;
 uniform float uStr[11]; uniform vec3 uMode; uniform vec4 uHit;   // string swing, plate pattern, punch x y age calm
 uniform vec4 uCut[8];                    // x, y, angle, age (<0 = off)
 
@@ -239,8 +258,8 @@ vec3 purple(vec3 c, vec2 d, float R, float s){
 /* ---- the void: a dead star, and too much information ---- */
 vec3 voidBG(vec2 p){
   vec2 q=p-vec2(uAsp*.5,.65); float r=length(q), a=atan(q.y,q.x);
-  float rush=exp(-uDomT*1.1);
-  float R=.265*ease_(uDomT);
+  float rush=exp(-gT*1.1);
+  float R=.265*ease_(gT);
   vec2 s=q*(1.+.055*R/(r*r+.02));                       // light bends near the star
   vec3 c=vec3(.004,.005,.016);
   float n=fbm(s*2.4+uT*.02), n2=fbm(s*5.+n*2.-uT*.03);
@@ -349,8 +368,45 @@ vec3 hallBG(vec2 p){
   float z=H-p.y, k=ns(vec2(p.x*9.,z*46.-uT*.9))-.5;
   return hall(vec2(p.x+k*.03*(1.+z*6.),H+z*1.5+k*.02))*.42+vec3(.05,.022,.004)+vec3(1.2,.75,.3)*exp(-z*190.)*.35;
 }
+/* ---- gloam moth: a shadow that got up ---- */
+vec4 moth(vec2 p){
+  vec2 q=(p-uMoth.xy)/uMoth.z; if(length(q)>2.) return vec4(0.);
+  q+=(vec2(fbm(q*3.+uT*.5),fbm(q*3.+9.-uT*.4))-.47)*.10;
+  float fl=.80+.20*cos(uMothT), x=abs(q.x)/fl, y=q.y-.16*sin(uMothT)*x;
+  float r=length(vec2(x,y-.02)), th=atan(y-.02,x);
+  float up=1.32*pow(max(cos(1.18*(th-.52)),0.),.62), lo=.92*pow(max(cos(1.75*(th+.72)),0.),.55);
+  float R=max(up,lo)*(1.+.030*sin(th*27.)), in_=smoothstep(-.01,.05,R-r);
+  vec3 c=vec3(.007,.007,.016)+vec3(.10,.12,.22)*pow(fbm(vec2(th*6.,r*7.)),2.)*.55;
+  c+=vec3(.30,.36,.58)*pow(abs(sin(th*11.)),46.)*smoothstep(.12,.5,r)*.55;
+  c+=vec3(.50,.58,.95)*exp(-abs(R-r-.02)*24.)*.85+vec3(.22,.26,.45)*exp(-abs(R*.80-r)*40.)*.6;
+  float e=length(vec2(x,y)-vec2(.70,.46)), e2=length(vec2(x,y)-vec2(.44,-.40)), pu=.5+.5*sin(uT*2.2);
+  c+=vec3(1.15,1.05,.80)*(exp(-abs(e-.155)*52.)+smoothstep(.070,.045,e)*(.7+.5*pu))+vec3(.40,.50,.95)*exp(-abs(e-.215)*60.);
+  c+=vec3(.95,.90,.80)*(exp(-abs(e2-.085)*70.)*.8+smoothstep(.035,.02,e2)*.7);
+  float bd=smoothstep(1.,.86,length(vec2(q.x/.085,(y+.06)/.44))); c=mix(c,vec3(.010,.010,.020)+vec3(.35,.4,.65)*pow(abs(sin(y*46.)),12.)*.18,bd);
+  float ay=.34+1.35*x-1.55*x*x, an=smoothstep(.034*(1.-x*1.6)+.006,.0,abs(y-ay)-.004)*step(x,.46)*step(.0,y-.2)*(.45+.55*step(.0,sin(x*190.)));
+  c=mix(c,vec3(.28,.33,.55),an*(1.-in_));
+  return vec4(c,clamp(max(in_,max(bd,an)),0.,1.));
+}
+/* ---- breakpoint: the picture is glass ---- */
+vec3 shard(vec2 g){                                      // which piece, and how near its edge
+  vec2 id=floor(g), f=fract(g), best=vec2(0.); float a=9., b=9.;
+  for(int y=-1;y<=1;y++) for(int x=-1;x<=1;x++){ vec2 o=vec2(float(x),float(y)), n=id+o, h=vec2(hash(n+.7),hash(n+5.3)); float d=length(o+h*.86-f);
+    if(d<a){ b=a; a=d; best=n; } else if(d<b) b=d; }
+  return vec3(best,b-a);
+}
+vec3 tint(float k){ return k<1.5?vec3(1.4,1.5,2.):k<2.5?vec3(2.,.35,.1):vec3(2.,1.3,.45); }
 void main(){
   vec2 p=v*vec2(uAsp,1.)+uShake;
+  float crack=0., facet=0.;
+  if(uHit.z>=0.){
+    vec2 d=p-uHit.xy; float l=length(d), age=uHit.z, t=max(age-.34,0.), f=floor(age*22.), row=floor(p.y*26.);
+    vec3 s=shard(d/(l+1e-3)*log(1.+l*7.)*2.5+17.);
+    float got=smoothstep(age*8.,age*8.-.35,l), loose=age<.34?.012*got:.15*exp(-t*5.)*uHit.w;
+    vec2 h=vec2(hash(s.xy),hash(s.xy+3.1))-.5;
+    crack=smoothstep(.075,.0,s.z)*got*(age<.34?1.:exp(-t*5.5)); facet=(h.x+h.y)*got*(age<.34?1.:exp(-t*4.));
+    p+=h*2.*loose+d*(h.x*.35)*loose*6.;
+    p.x+=(hash(vec2(row,f))-.5)*.10*step(.80,hash(vec2(row,f+7.)))*exp(-age*7.)*uHit.w;
+  }
   float cutGlow=0., cutDark=0.;
   for(int i=0;i<8;i++){ vec4 k=uCut[i]; if(k.w<0.) continue;
     vec2 dir=vec2(cos(k.z),sin(k.z)), d=p-k.xy; float side=dot(d,vec2(-dir.y,dir.x)), al=dot(d,dir);
@@ -370,26 +426,40 @@ void main(){
 
   float me=who(w);
   vec3 c=cam(w);
-  float reg=0., edge=0.;
+  float reg=0., edge=0., bx=0.;
+  if(uClash.x>.001) bx=uClash.y+((fbm(vec2(p.y*4.5,uT*2.4))-.47)*.22+sin(p.y*31.+uT*17.)*.005)*uClash.x;
   if(uDom>.5){
     float far=length(vec2(uAsp,1.))*1.1, d=length(p-uDomO)+(fbm(p*5.+uT)-.5)*.10;
     reg=smoothstep(0.,.03,uDomP*far-d); edge=exp(-abs(uDomP*far-d)*26.)*step(.002,uDomP)*step(uDomP,.995);
   }
   float lum=dot(c,vec3(.3,.59,.11));
   if(reg>0.){
-    vec2 bgP=mix(p,w,.8);
-    vec3 bg=uDom<1.5?voidBG(bgP):uDom<2.5?shrineBG(bgP):hallBG(bgP);
+    vec2 bgP=mix(p,w,.8); float kd=uDom; gT=uDomT;
+    if(uClash.x>.001){ if(p.x>bx){ kd=uDom2; gT=uDomT2; bgP.x-=uClash.z*uAsp*.25; } else bgP.x+=uClash.z*uAsp*.25; }
+    vec3 bg=kd<1.5?voidBG(bgP):kd<2.5?shrineBG(bgP):hallBG(bgP);
     float e=.012, rim=clamp(me*4.-who(w+vec2(e,0.))-who(w-vec2(e,0.))-who(w+vec2(0.,e))-me,0.,1.);
     vec3 fg;
-    if(uDom<1.5){ fg=mix(vec3(lum),c,.42)*vec3(.62,.74,1.12)*.95; fg+=rim*vec3(.75,.9,1.5)*1.0; }
-    else if(uDom>2.5){ fg=mix(vec3(lum),c,.62)*vec3(1.10,.90,.62); fg+=rim*vec3(1.35,.85,.30); fg+=strings(w)*.30; }
+    if(kd<1.5){ fg=mix(vec3(lum),c,.42)*vec3(.62,.74,1.12)*.95; fg+=rim*vec3(.75,.9,1.5)*1.0; }
+    else if(kd>2.5){ fg=mix(vec3(lum),c,.62)*vec3(1.10,.90,.62); fg+=rim*vec3(1.35,.85,.30); fg+=strings(w)*.30; }
     else { fg=mix(vec3(lum),c,.40)*vec3(1.18,.52,.42)*.95; fg+=rim*vec3(1.5,.28,.08)*1.0; }
     if(uFaceBox.w>.001){ vec2 f=(w-uFaceBox.xy)/uFaceBox.z;
       if(f.x>0.&&f.x<1.&&f.y>0.&&f.y<1.){ vec4 k=texture(uFace,f)*uFaceBox.w; float l=max(k.r,max(k.g,k.b)); fg=fg*(1.-k.a)+k.rgb*(1.+.35*l*l); me=max(me,k.a); } }
     c=mix(c,mix(bg,fg,me),reg);
   }
   c*=1.-uDim*.55*(1.-reg*.8);
-  c+=edge*(uDom<1.5?vec3(1.4,1.5,2.):uDom<2.5?vec3(2.,.35,.1):vec3(2.,1.3,.45));
+  c+=edge*tint(uDom);
+  if(uClash.x>.001){                                     // where the two domains grind together
+    float q=p.x-bx, a=abs(q); vec3 A=tint(uDom), B=tint(uDom2);
+    c=mix(c,mix(A,B,step(0.,q))*.5,exp(-a*20.)*.30*uClash.x);
+    c+=uClash.x*(vec3(1.2)*.0018/(a+.0016)*smoothstep(.12,.0,a)+mix(A,B,step(0.,q))*exp(-a*34.)*.30);
+    for(int i=0;i<3;i++){ float g=float(i), k=floor(uT*16.), j=(fbm(vec2(p.y*(8.+g*4.)+g*13.,k*1.9+g))-.47)*.34;
+      c+=mix(A,B,step(0.,j))*.0013/(abs(q-j)+.0013)*smoothstep(.14,.02,abs(q-j))*uClash.x*step(.35,hash(vec2(k,g+2.))); }
+  }
+  if(uMoth.w>.003){
+    c*=1.-.52*uMoth.w*(1.-reg*.55);
+    vec4 m=moth(p); float rimm=clamp(me*3.-who(w+vec2(.010,0.))-who(w-vec2(.010,0.))-who(w+vec2(0.,.010)),0.,1.);
+    c=mix(c,m.rgb,m.a*(1.-me)*uMoth.w)+rimm*vec3(.45,.52,.85)*uMoth.w*(1.-reg)*.9;
+  }
 
   { float a=length(p-uBlue.xy), b=length(p-uRed.xy), g=length(p-uPur.xy);   // light the room
     vec3 alb=clamp(cam(w),.03,1.)*(.55+.45*me);
@@ -413,19 +483,14 @@ void main(){
     c+=ed*vec3(.95,.30,1.7)*1.5;
   }
   if(uHit.z>=0.){                                        // the punch: the frame stops, then breaks
-    vec2 d=p-uHit.xy; float l=length(d), an=atan(d.y,d.x), age=uHit.z, f=floor(age*20.), out_=max(age-.34,0.);
+    vec2 d=v*vec2(uAsp,1.)-uHit.xy; float l=length(d), an=atan(d.y,d.x), age=uHit.z, f=floor(age*20.), t=max(age-.34,0.);
     float hold=step(age,.34)*uHit.w, L=dot(c,vec3(.3,.59,.11));
-    vec3 ink=mix(vec3(.90,1.,.96),vec3(.0,.055,.065),smoothstep(.10,.34,L+(ns(p*260.)-.5)*.10));
-    float ray=step(.80,hash(vec2(floor(an*42.),f)))*smoothstep(.22,.55,l*(.75+.5*hash(vec2(floor(an*42.),f+4.))));
-    ink=mix(ink,vec3(.0,.055,.065),ray*.9);
-    c=mix(c,ink,hold);
-    float live=exp(-out_*5.), bolt=0.; vec2 k=d/(l+1e-4);
-    for(int i=0;i<6;i++){ float g=float(i), a0=g*1.047+hash(vec2(g,3.))*.7; vec2 u=vec2(cos(a0),sin(a0)); float al=dot(d,u), sd=dot(d,vec2(-u.y,u.x));
-      float j=(fbm(vec2(al*9.+g*17.,f*2.3))-.47)*.42*smoothstep(0.,.25,al), len=.35+.55*hash(vec2(g,f));
-      bolt+=(.0030*(1.2-al/len)/(abs(sd-j)+.0016))*step(0.,al)*step(al,len); }
-    vec3 bc=mix(vec3(.18,1.25,1.0),vec3(1.4,.95,.35),smoothstep(0.,.6,l));
-    c=mix(c+bc*bolt*live,mix(c,bc*1.2,clamp(bolt*1.3,0.,1.)),hold);
-    c+=vec3(.9,1.2,1.1)*exp(-l*l*140.)*live*1.6+bc*exp(-abs(l-out_*2.6)*42.)*step(.001,out_)*exp(-out_*4.)*1.4;
+    vec3 dark=vec3(.012,.050,.010), acid=vec3(.62,1.55,.16);
+    vec3 ink=mix(vec3(.94,1.,.88),dark,smoothstep(.10,.34,L+facet*.16+(ns(p*260.)-.5)*.10));
+    float ray=step(.82,hash(vec2(floor(an*42.),f)))*smoothstep(.25,.6,l*(.75+.5*hash(vec2(floor(an*42.),f+4.))));
+    c=mix(c*(1.+facet*.7),mix(ink,dark,ray*.9),hold);
+    c=mix(c,mix(acid,vec3(1.5,1.6,1.3),smoothstep(.55,1.,crack)),crack*.95);
+    c+=acid*exp(-l*l*190.)*exp(-t*7.)*1.5+acid*exp(-abs(l-t*2.6)*42.)*step(.001,t)*exp(-t*4.)*1.2;
   }
   c*=1.-cutDark; c+=cutGlow*vec3(1.05,.93,.9);
   o=vec4(max(c,0.),1.);
@@ -518,7 +583,9 @@ const title = {
     purple: ['虚式茈', 'Hollow Technique', 'Purple', '#f0dcff'],
     void: ['無量空処', 'Domain Expansion', 'Infinite Void', '#f2f6ff'],
     resonance: ['共鳴', 'Original Domain', 'Resonance', '#fff0cf'],
-    hit: ['一撃', 'Impact', 'Breakpoint', '#e6fff8'],
+    hit: ['一撃', 'Impact', 'Breakpoint', '#f1ffe0'],
+    moth: ['影蛾', 'Living Shadow', 'Gloam Moth', '#e4e9ff'],
+    clash: ['領域衝突', 'Two domains, one room', 'Domain Clash', '#ffffff'],
     shrine: ['伏魔御廚子', 'Domain Expansion', 'Malevolent Shrine', '#ffe4d6'],
   },
   show(k) { this.now = k; this.t0 = T; this.redraw(); },
@@ -539,7 +606,7 @@ const title = {
     gl.pixelStorei(gl.UNPACK_PREMULTIPLY_ALPHA_WEBGL, false);
   },
 };
-for (const s of ['虚式茈無量空処伏魔御廚子共鳴一撃', 'Hollow Purple']) document.fonts?.load(`800 80px "Shippori Mincho B1"`, s).then(() => title.redraw()).catch(() => {});
+for (const s of ['虚式茈無量空処伏魔御廚子共鳴一撃影蛾領域衝突', 'Hollow Purple']) document.fonts?.load(`800 80px "Shippori Mincho B1"`, s).then(() => title.redraw()).catch(() => {});
 
 /* ───────────────────────────── particles ───────────────────────────── */
 const N = 2600, pt = Array.from({ length: N }, () => ({ l: 0 })); let pn = 0;
@@ -580,7 +647,9 @@ const S = {
   blue: orb(), red: orb(), pur: orb(), mode: 'free', t: 0, mid: { x: 0, y: 0 }, ang: 0, gap: 0,
   dom: { kind: null, p: 0, t: 0, x: 0, y: 0, closing: false }, cuts: [], nextCut: 0,
   shake: 0, flash: [0, 0, 0], erase: 0, clear: 0, ab: 0,
-  chargeCross: 0, chargeJoin: 0, chargeFist: 0, chargeRock: 0, str: new Float32Array(11), mode3: [2, 4, 0], strum: 0, fingers: [], trail: [], hit: { x: 0, y: 0, t: -1 }, hitCool: 0, openFor: 0, newFor: 0, apart: -9, near: null, cool: 0,
+  chargeCross: 0, chargeJoin: 0, chargeFist: 0, chargeRock: 0, str: new Float32Array(11), mode3: [2, 4, 0], strum: 0, fingers: [], trail: [], hit: { x: 0, y: 0, t: -1 }, hitCool: 0,
+  moth: { on: false, s: 0, t: 0, x: 0, y: 0, ph: 0, closing: false }, chargeWings: 0, palm: [], aim: null, owner: null,
+  dom2: { kind: null, t: 0 }, clash: { on: false, s: 0, b: .5, t: 0, from: 0, sim: false, win: 0, tick: 0 }, openFor: 0, newFor: 0, apart: -9, near: null, cool: 0,
 };
 const flash = (r, g, b) => { S.flash = [r, g, b]; };
 
@@ -609,26 +678,26 @@ function readHand(lm, w) {
   return {
     size, c, lm, tip: { x: lm[8].x + dir.x / dl * size * .34, y: lm[8].y + dir.y / dl * size * .34 },
     fingers: [I, M, R, L], crossed,
-    point: I && !M && !R && !L, rock: I && !M && !R && L && !crossed, open: I && M && R && L, fist: !I && !M && !R && !L && out(5) < .95 && out(9) < .95, long: M && R,
+    point: I && !M && !R && !L, rock: I && !M && !R && L && !crossed, wings: !I && !M && !R && L, open: I && M && R && L, fist: !I && !M && !R && !L && out(5) < .95 && out(9) < .95, long: M && R,
     midTip: { x: (lm[12].x + lm[16].x) / 2, y: (lm[12].y + lm[16].y) / 2 },
   };
 }
 function dedupe(hs) {                                    // the tracker sometimes reports one hand twice
-  if (hs.length < 2) return hs;
-  let m = 0; for (let i = 0; i < 21; i++) m += hyp(hs[0].lm[i], hs[1].lm[i]) / 21;
-  return m < hs[0].size * .45 ? [hs[0]] : hs;
+  const keep = [];
+  for (const h of hs) if (!keep.some(k => { let m = 0; for (let i = 0; i < 21; i++) m += hyp(h.lm[i], k.lm[i]) / 21; return m < k.size * .45; })) keep.push(h);
+  return keep;
 }
-function joined(hs) {
+function joined(hs, m = S) {
   if (hs.length === 2) {
     const [a, b] = hs, s = (a.size + b.size) / 2, d = hyp(a.c, b.c) / s;
-    if (d > 1.7) S.apart = T;
+    if (d > 1.7) m.apart = T;
     const both = (a.long || b.long) && !(a.point && b.point) && !a.crossed && !b.crossed;
-    const yes = T - S.apart < 4 && (both && d < CFG.joinDist && hyp(a.midTip, b.midTip) < s * .75 || d < .6 && (a.long || b.long));
-    if (both && d < 2.8) { S.near = { t: T, x: (a.c.x + b.c.x) / 2, y: (a.c.y + b.c.y) / 2, s }; return yes; }
+    const yes = T - m.apart < 4 && (both && d < CFG.joinDist && hyp(a.midTip, b.midTip) < s * .75 || d < .6 && (a.long || b.long));
+    if (both && d < 2.8) { m.near = { t: T, x: (a.c.x + b.c.x) / 2, y: (a.c.y + b.c.y) / 2, s }; return yes; }
     if (yes) return true;
   }
   /* pressed palms usually read as one hand, sometimes plus a ghost: trust the approach we just saw */
-  return !!S.near && T - S.near.t < 1.4 && hs.some(h => h.long && !h.crossed && !h.point && hyp(h.c, S.near) < S.near.s * 1.1);
+  return !!m.near && T - m.near.t < 1.4 && hs.some(h => h.long && !h.crossed && !h.point && hyp(h.c, m.near) < m.near.s * 1.1);
 }
 
 /* ───────────────────────────── technique logic ───────────────────────────── */
@@ -672,13 +741,21 @@ function logic(hs, dt) {
     const big = clamp((hs[0]?.size ?? .22) * .52, .075, .14);
     U.r = mix(U.r, big * (1 + .05 * Math.sin(T * 9)), 1 - Math.exp(-dt * 5));
     S.shake = Math.max(S.shake, .10);
+    S.palm = S.palm.filter(o => T - o.t < .34); const lead = [...hs].sort((a, b) => hyp(a.tip, U) - hyp(b.tip, U))[0]; if (lead && lead.lm.length > 20 && lead.lm[9] !== lead.lm[0]) S.palm.push({ t: T, x: lead.c.x, y: lead.c.y });
     S.openFor = S.t > .7 && hs.some(h => h.open) ? S.openFor + dt : 0;
     if (S.openFor > .10) fire();
     else if (T - U.seen > 3.5) { U.s -= dt * 2; if (U.s <= 0) reset(); }
   } else if (S.mode === 'fire') {
-    const t = S.t;
-    if (t < .32) U.r = mix(S.r0, S.r0 * .42, ease(t / .32));
-    else { const k = clamp((t - .32) / .62); U.r = S.r0 * .42 + Math.pow(k, 2.7) * 2.6; const e = 1 - Math.exp(-dt * 3.2); U.x = mix(U.x, ASP / 2, e); U.y = mix(U.y, .5, e); }
+    let t = S.t; const A = S.aim;
+    if (A && t > .32) {                                  // aimed: it crosses the room before it goes off
+      const k = clamp((t - .32) / .46), z = Math.pow(k, 1.7);
+      if (k < 1) { U.x = mix(A.x0, A.x1, z); U.y = mix(A.y0, A.y1, z); U.r = S.r0 * .62; S.shake = Math.max(S.shake, .5);
+        for (let i = 0; i < 12; i++) emit(0, U.x + rnd(.03, -.03), U.y + rnd(.03, -.03), -A.dx * rnd(.5, .05) + rnd(.12, -.12), -A.dy * rnd(.5, .05) + rnd(.12, -.12), rnd(.9, .3), rnd(.018, .006), 1.1, .4, 1.7); t = .32; }
+      else t -= .46;
+    }
+    if (A && t === .32) U.s = 1;
+    else if (t < .32) U.r = mix(S.r0, S.r0 * .42, ease(t / .32));
+    else { const k = clamp((t - .32) / .62); U.r = S.r0 * .42 + Math.pow(k, 2.7) * 2.6; const e = A ? 0 : 1 - Math.exp(-dt * 3.2); U.x = mix(U.x, ASP / 2, e); U.y = mix(U.y, .5, e); }
     if (t > .32 && !S.boom) { S.boom = true; sound.fire(); burst(U.x, U.y, 500); }
     if (t > .32 && t < 1.7) S.shake = Math.max(S.shake, 1.5 * (1 - (t - .32) / 1.6));
     if (t > .86 && !S.erase) { S.erase = 1; flash(2.2, 1.6, 2.8); }
@@ -693,6 +770,8 @@ function logic(hs, dt) {
   const cr = hs.find(h => h.crossed);
   fill('chargeCross', cr && !busy && D.kind !== 'void', CFG.holdCross);
   const rk = hs.find(h => h.rock);
+  const wg = hs.find(h => h.wings);
+  fill('chargeWings', wg && !busy && !S.moth.on, CFG.holdWings); if (S.chargeWings >= 1) summon();
   fill('chargeRock', rk && !busy && D.kind !== 'resonance', CFG.holdRock);
   if (S.chargeRock >= 1 && rk) expand('resonance', rk.c.x, rk.c.y);
   if (S.mode === 'free') punch(hs);
@@ -700,14 +779,19 @@ function logic(hs, dt) {
   fill('chargeJoin', joined(hs) && !busy && D.kind !== 'shrine', CFG.holdTogether);
   if (S.chargeCross >= 1 && cr) expand('void', cr.tip.x, cr.tip.y);
   if (S.chargeJoin >= 1) expand('shrine', S.near?.x ?? ASP / 2, S.near?.y ?? .4);
+  domainStep(hs, dt); mothStep(hs, dt);
+}
+function domainStep(hs, dt) {
+  const D = S.dom, C = S.clash, fill = (k, yes, hold) => S[k] = clamp(S[k] + (yes ? dt / hold : -dt * .9)), has = k => D.kind === k || C.on && S.dom2.kind === k;
+  C.s = clamp(C.s + (C.on ? dt * 3 : -dt * 4));
   if (D.kind) {
-    D.t += dt;
+    D.t += dt; S.dom2.t += dt;
     D.p = D.closing ? D.p - dt * 1.5 : clamp(D.p + dt * mix(.35, 1.5, D.p) );
-    fill('chargeFist', D.t > 2.5 && !D.closing && hs.some(h => h.fist), CFG.holdFist);
-    if (!D.closing && (D.t > CFG.domainTime || S.chargeFist >= 1)) collapse();
-    if (D.kind === 'resonance') playStrings(hs, dt);
+    fill('chargeFist', !C.on && D.t > 2.5 && !D.closing && hs.some(h => h.fist), CFG.holdFist);
+    if (!C.on && !D.closing && (D.t > CFG.domainTime || S.chargeFist >= 1)) collapse();
+    if (has('resonance')) playStrings(hs, dt);
     if (D.p <= 0 && D.closing) { D.kind = null; S.chargeFist = 0; }
-    if (D.kind === 'shrine' && D.t > 1.5 && !D.closing && T > S.nextCut) {
+    if (has('shrine') && D.t > 1.5 && !D.closing && T > S.nextCut) {
       const barrage = (D.t % 5) > 3.1; S.nextCut = T + (barrage ? rnd(.13, .05) : rnd(.95, .35));
       S.cuts.push([rnd(ASP * .85, ASP * .15), rnd(.85, .2), rnd(1.25, -1.25) + (Math.random() < .3 ? 1.57 : 0), T]);
       if (S.cuts.length > 8) S.cuts.shift(); S.shake = Math.max(S.shake, .28); sound.cut();
@@ -721,11 +805,85 @@ function track(hs, from, dt, speed) {                    // follow whichever han
   const x = g.reduce((s, a) => s + a.x, 0) / g.length, y = g.reduce((s, a) => s + a.y, 0) / g.length;
   return { x: mix(from.x, x, k), y: mix(from.y, y, k) };
 }
-function fire() { S.mode = 'fire'; S.t = 0; S.r0 = S.pur.r; S.boom = false; sound.charge(); }
+function fire() {
+  const U = S.pur, a = S.palm[0], b = S.palm[S.palm.length - 1]; S.aim = null;
+  if (a && b && hyp(a, b) > CFG.aimPush) {               // the hand was moving: send it that way
+    const l = hyp(a, b), dx = (b.x - a.x) / l, dy = (b.y - a.y) / l;
+    const k = Math.min(dx > 0 ? (ASP - .05 - U.x) / dx : dx < 0 ? (.05 - U.x) / dx : 9, dy > 0 ? (.93 - U.y) / dy : dy < 0 ? (.07 - U.y) / dy : 9);
+    if (k > .12) S.aim = { dx, dy, x0: U.x, y0: U.y, x1: U.x + dx * k, y1: U.y + dy * k };
+  }
+  S.palm = []; replay.mark(4.2); S.mode = 'fire'; S.t = 0; S.r0 = S.pur.r; S.boom = false; sound.charge();
+}
 function reset() { Object.assign(S, { mode: 'free', t: 0, erase: 0, clear: 0, cool: .8 }); S.pur.s = 0; S.pur.on = false; for (const o of [S.blue, S.red]) { o.s = 0; o.on = false; } }
 function expand(kind, x, y) {
   Object.assign(S.dom, { kind, x, y, p: .001, t: 0, closing: false }); S.chargeCross = S.chargeJoin = S.chargeFist = S.chargeRock = 0; S.str.fill(0); S.strum = 0; S.fingers = []; S.cuts = []; S.near = null;
-  S.shake = 1; flash(...({ void: [1.1, 1.2, 1.6], shrine: [1.5, .25, .1], resonance: [1.5, 1.0, .4] }[kind])); title.show(kind); sound.domain(kind);
+  S.shake = 1; flash(...({ void: [1.1, 1.2, 1.6], shrine: [1.5, .25, .1], resonance: [1.5, 1.0, .4] }[kind])); title.show(kind); sound.domain(kind); replay.mark(4);
+}
+/* gloam moth: thumb and little finger out, like wings */
+function summon() {
+  Object.assign(S.moth, { on: true, s: 0, t: 0, x: ASP / 2, y: .10, ph: 0, closing: false }); S.chargeWings = 0; S.mothFist = 0;
+  S.shake = .7; title.show('moth'); sound.moth(); replay.mark(4.5);
+}
+function mothStep(hs, dt) {
+  const M = S.moth; if (!M.on) return; M.t += dt;
+  M.s = clamp(M.s + dt * (M.closing ? -1.1 : .9));
+  const h = hs[0], k = 1 - Math.exp(-dt * 1.8), beat = Math.floor(M.ph / 6.283); M.ph += dt * (M.t < 1.6 ? 5.2 : 3.1);
+  M.x = mix(M.x, ASP / 2 + (h ? (h.c.x - ASP / 2) * .32 : Math.sin(M.t * .5) * .05), k); M.y = mix(M.y, M.closing ? 1.25 : .60 + (h ? (h.c.y - .45) * .22 : 0), k);
+  if (Math.floor(M.ph / 6.283) > beat) { sound.flap(); S.shake = Math.max(S.shake, .22); for (let i = 0; i < 46; i++) emit(3, M.x + rnd(.75, -.75), M.y + rnd(.35, -.3), rnd(.10, -.10), rnd(-.02, -.22), rnd(2.4, .8), rnd(.010, .003), .75, .85, 1.35); }
+  S.mothFist = clamp((S.mothFist || 0) + (M.t > 2 && hs.some(h => h.fist) ? dt / CFG.holdFist : -dt * .9));
+  if (!M.closing && (M.t > 15 || S.mothFist >= 1)) { M.closing = true; sound.flap(); }
+  if (M.closing && M.s <= 0) M.on = false;
+}
+/* domain clash */
+function startClash(left, right, from, sim) {            // from: 0 when the left domain was already open, 1 when the right was
+  Object.assign(S.clash, { on: true, t: 0, b: from ? 0 : 1, from, sim: !!sim, win: Math.random() < .5 ? 0 : 1, tick: 0 });
+  S.dom.closing = false; S.dom.p = 1; S.chargeFist = 0; S.shake = 1.2; flash(1.8, 1.8, 1.9); title.show('clash'); sound.clash(); replay.mark(7);
+  if (from) { const t = S.dom.t; S.dom.kind = left; S.dom.t = 0; S.dom2 = { kind: right, t }; } else { S.dom.kind = left; S.dom2 = { kind: right, t: 0 }; }
+}
+function clashStep(dt, a, b) {                           // a and b: is each side holding its sign
+  const C = S.clash; if (!C.on) return; C.t += dt;
+  if (C.t < .8) C.b = mix(C.from ? 0 : 1, .5, ease(C.t / .8));
+  else {
+    const push = C.sim ? (C.t < 5.5 ? Math.sin(C.t * 2.3) * .9 + Math.sin(C.t * 5.1) * .5 : (C.win ? -1 : 1) * (C.t - 4.5)) : (a - b) * (1 + C.t * .05);
+    C.b = clamp(C.b + push * CFG.clashPush * dt);
+  }
+  S.shake = Math.max(S.shake, .34); C.tick -= dt;
+  if (C.tick <= 0) { C.tick = rnd(.16, .05); sound.grind(); }
+  for (let i = 0; i < 3; i++) { const d = Math.random() < .5 ? -1 : 1; emit(0, C.b * ASP + rnd(.03, -.03), rnd(1), d * rnd(.7, .1), rnd(.3, -.3), rnd(.6, .2), rnd(.013, .004), 1.4, 1.3, 1.4); }
+  if (C.t > 1.2 && (C.b > .94 || C.b < .06 || C.t > 22)) win(C.b >= .5 ? 0 : 1);
+}
+function win(side) {
+  const C = S.clash; if (side) { S.dom.kind = S.dom2.kind; S.dom.t = S.dom2.t; }
+  C.on = false; S.dom.t = Math.max(S.dom.t, CFG.domainTime - 6); S.owner = side; if (duo.on) { duo.p[1 - side].kind = null; duo.p[1 - side].cool = 3; }
+  S.shake = 1.5; flash(2, 2, 2.1); title.show(S.dom.kind); sound.win(); replay.mark(3);
+  for (let i = 0; i < 320; i++) emit(0, side ? rnd(.1) : ASP - rnd(.1), rnd(1), (side ? 1 : -1) * rnd(1.6, .1), rnd(.4, -.4), rnd(1.3, .4), rnd(.018, .005), 1.3, 1.3, 1.4);
+}
+/* two players: each half of the picture is one person */
+const duo = { on: false, p: [0, 1].map(() => ({ kind: null, cool: 0, c: {}, near: null, apart: -9 })) };
+function logicDuo(hs, dt) {
+  const { dom: D, clash: C } = S; S.t += dt; S.hitCool -= dt; punch(hs);
+  if (!D.kind) { for (const q of duo.p) q.kind = null; S.owner = null; }
+  const held = duo.p.map((q, i) => {
+    const mine = hs.filter(h => h.c.x < ASP / 2 === (i === 0)); q.cool -= dt; if (q.near && T - q.near.t > 1.8) q.near = null;
+    const sign = { void: mine.some(h => h.crossed), resonance: mine.some(h => h.rock), shrine: joined(mine, q) }, was = q.near;
+    for (const k in sign) {
+      q.c[k] = clamp((q.c[k] || 0) + (sign[k] && !q.kind && q.cool <= 0 ? dt / (k === 'shrine' ? CFG.holdTogether : k === 'void' ? CFG.holdCross : CFG.holdRock) : -dt * .9));
+      if (q.c[k] >= 1) { q.c = {}; q.kind = k; const o = duo.p[1 - i];
+        if (o.kind && !D.closing) startClash(i ? o.kind : k, i ? k : o.kind, i ? 0 : 1);
+        else { const at = mine[0]?.c || was || { x: ASP * (i ? .75 : .25), y: .5 }; o.kind = null; expand(k, at.x, at.y); S.owner = i; } break; }
+    }
+    return +(q.kind === 'shrine' ? mine.some(h => h.long && !h.crossed && !h.point && !h.rock) : !!sign[q.kind]);
+  });
+  clashStep(dt, held[0], held[1]);
+  domainStep(S.owner === null ? hs : hs.filter(h => h.c.x < ASP / 2 === (S.owner === 0)), dt); mothStep(hs, dt);
+}
+async function setDuo(on) {
+  if (demoMode) { cast('clash'); return; }
+  reset(); collapse(); S.clash.on = false; duo.on = on; for (const q of duo.p) Object.assign(q, { kind: null, cool: 0, c: {}, near: null, apart: -9 });
+  $('duo').setAttribute('aria-pressed', on);
+  try { hands.busy = true; await hands.task?.setOptions({ numHands: on ? 4 : 2 }); await face.task?.setOptions({ numFaces: on ? 2 : 1 }); } finally { hands.busy = false; }
+  if (replay.on) { replay.stop(); replay.start(); }
+  say(on ? 'Two players: stand side by side, one on each half. Each open a domain, then hold your sign to push.' : 'Back to one player.', 7000);
 }
 /* resonance: fingertips that cross a string pluck it */
 function pluck(i, power = 1) {
@@ -758,10 +916,10 @@ function punch(hs) {
   for (const h of hs) if (h.fist) S.trail.push({ t: T, x: h.c.x, y: h.c.y, size: h.size });
 }
 function strike(x, y) {
-  S.hit = { x, y, t: 0 }; S.hitCool = 1.5; S.trail = []; S.chargeFist = 0; title.show('hit'); sound.hit();
-  for (let i = 0; i < 260; i++) { const a = rnd(6.283), v = rnd(2.4, .3), g = Math.random() < .5; emit(0, x, y, Math.cos(a) * v, Math.sin(a) * v, rnd(1, .25), rnd(.016, .005), g ? 1.5 : .3, g ? 1 : 1.5, g ? .35 : 1.25); }
+  S.hit = { x, y, t: 0 }; S.hitCool = 1.5; S.trail = []; S.chargeFist = 0; replay.mark(2.6); title.show('hit'); sound.hit();
+  for (let i = 0; i < 260; i++) { const a = rnd(6.283), v = rnd(2.4, .3), g = Math.random() < .5; emit(0, x, y, Math.cos(a) * v, Math.sin(a) * v, rnd(1, .25), rnd(.016, .005), g ? .7 : 1.2, 1.5, g ? .2 : .9); }
 }
-function collapse() { if (S.dom.kind && !S.dom.closing) { S.dom.closing = true; S.cuts = []; sound.close(); } }
+function collapse() { S.clash.on = false; if (S.moth.on) S.moth.closing = true; if (S.dom.kind && !S.dom.closing) { S.dom.closing = true; S.cuts = []; sound.close(); } }
 function burst(x, y, n) { for (let i = 0; i < n; i++) { const a = rnd(6.283), v = rnd(1.7, .15); emit(0, x, y, Math.cos(a) * v, Math.sin(a) * v, rnd(1.2, .3), rnd(.018, .005), 1.2, .5, 1.8); } }
 
 /* keyboard / button casting: plays scripted hands through the same logic */
@@ -776,6 +934,12 @@ function cast(k) {
   if (S.mode === 'fire') return;
   sound.wake();
   if (k === 'hit') { if (S.hitCool <= 0) strike(ASP * .5, .5); return; }
+  if (k === 'moth') { if (S.moth.on) S.moth.closing = true; else summon(); return; }
+  if (k === 'clash') {                                   // a scripted clash, for one person or the preview
+    if (S.clash.on) return; const a = S.dom.kind && !S.dom.closing ? S.dom.kind : 'void'; if (!S.dom.kind || S.dom.closing) expand(a, 0, .5);
+    startClash(a, a === 'shrine' ? 'resonance' : 'shrine', 0, true); return;
+  }
+  if (S.clash.on) return;
   if (k === 'purple') { if (S.mode === 'free') { reset(); S.cool = 0; simulate = T; } else if (S.mode === 'hold') fire(); }
   else if (S.dom.kind === k) collapse(); else expand(k, ASP / 2, .5);
 }
@@ -788,27 +952,33 @@ const EYES = [
 ];
 const face = {
   task: null, pts: null, seen: -9, cv: document.createElement('canvas'), size: 512,
-  read(lm, flip) {
-    const q = lm.map(p => ({ x: (flip ? 1 - p.x : p.x) * ASP, y: 1 - p.y })), old = this.pts;
-    if (old && T - this.seen < .3) {                     // steady when still, quick when moving
-      const k = clamp(.35 + hyp(q[1], old[1]) * 45, .35, 1); q.forEach((p, i) => { p.x = mix(old[i].x, p.x, k); p.y = mix(old[i].y, p.y, k); });
-    }
-    this.pts = q; this.seen = T;
+  all: [],
+  read(faces, flip) {
+    const old = this.all;
+    this.all = faces.map(lm => {
+      const q = lm.map(p => ({ x: (flip ? 1 - p.x : p.x) * ASP, y: 1 - p.y })), was = T - this.seen < .3 && old.find(o => hyp(o[1], q[1]) < .15);
+      if (was) { const k = clamp(.35 + hyp(q[1], was[1]) * 45, .35, 1); q.forEach((p, i) => { p.x = mix(was[i].x, p.x, k); p.y = mix(was[i].y, p.y, k); }); }   // steady when still, quick when moving
+      return q;
+    });
+    this.pts = this.all[0]; this.seen = T;
   },
   dummy() {                                              // the preview figure gets eyes too
     const q = Array.from({ length: 478 }, () => ({ x: ASP / 2, y: .53 })); q[10] = { x: ASP / 2, y: .665 }; q[152] = { x: ASP / 2, y: .395 };
     EYES.forEach((e, n) => { const c = { x: ASP / 2 + (n ? 1 : -1) * .043, y: .545 }; e.iris.forEach((i, k) => q[i] = k ? { x: c.x + [.011, 0, -.011, 0][k - 1], y: c.y + [0, .011, 0, -.011][k - 1] } : c);
       e.lid.forEach((i, k) => { const a = k / 16 * 6.283; q[i] = { x: c.x - Math.cos(a) * .024, y: c.y + Math.sin(a) * .0095 }; }); });
-    this.pts = q; this.seen = T;
+    this.pts = q; this.all = [q]; this.seen = T;
   },
   paint() {
-    const D = S.dom, on = D.kind && this.pts && T - this.seen < .5 ? ease((D.t - .5) / .7) * ease(D.p * 1.5) : 0;
+    const D = S.dom, on = D.kind && this.pts && this.all.length && T - this.seen < .5 ? ease((D.t - .5) / .7) * ease(D.p * 1.5) : 0;
     if (on <= .001) return [0, 0, 1, 0];
-    const q = this.pts, top = q[10], chin = q[152], h = hyp(top, chin), box = h * 1.7, x0 = (top.x + chin.x) / 2 - box / 2, y0 = (top.y + chin.y) / 2 - box / 2;
-    const N = this.size, c = this.cv, x = c.getContext('2d'); if (c.width !== N) c.width = c.height = N;
-    const to = p => [(p.x - x0) / box * N, N - (p.y - y0) / box * N], shrine = D.kind === 'shrine', gold = D.kind === 'resonance';
+    const many = this.all.length > 1, top = this.pts[10], chin = this.pts[152], box = many ? ASP : hyp(top, chin) * 1.7;
+    const x0 = many ? 0 : (top.x + chin.x) / 2 - box / 2, y0 = many ? .5 - ASP / 2 : (top.y + chin.y) / 2 - box / 2, N = many ? 1024 : this.size, c = this.cv, x = c.getContext('2d'); if (c.width !== N) c.width = c.height = N;
+    const to = p => [(p.x - x0) / box * N, N - (p.y - y0) / box * N];
     x.clearRect(0, 0, N, N); x.lineCap = x.lineJoin = 'round';
-    if (CFG.eyeGlow > 0) for (const e of EYES) this.eye(x, to, q, e, shrine, gold);
+    if (CFG.eyeGlow > 0) for (const q of this.all) {
+      if (duo.on && !S.clash.on && S.owner !== null && q[1].x < ASP / 2 !== (S.owner === 0)) continue;     // only the caster's eyes change
+      for (const e of EYES) { const k = S.clash.on && q[e.iris[0]].x > S.clash.b * ASP ? S.dom2.kind : D.kind; this.eye(x, to, q, e, k === 'shrine', k === 'resonance'); }
+    }
     x.globalCompositeOperation = 'destination-out'; x.strokeStyle = x.fillStyle = '#000';     // hands pass in front
     for (const hnd of hands.list) { if (!hnd.lm || hnd.lm.length < 21) continue;
       const P = hnd.lm.map(to); x.lineWidth = hnd.size / box * N * .26;
@@ -856,6 +1026,8 @@ function draw(dt) {
   gl.uniform2f(u.uShake, rnd(sh, -sh), rnd(sh, -sh));
   for (const [n, o] of [['uBlue', B], ['uRed', R], ['uPur', U]]) gl.uniform4f(u[n], o.x, o.y, Math.max(o.r * mix(.35, 1, ease(o.s)), .001), Math.max(o.s, 0));
   gl.uniform1f(u.uDom, D.kind ? ({ void: 1, shrine: 2, resonance: 3 }[D.kind]) : 0); gl.uniform1f(u.uDomP, ease(D.p)); gl.uniform1f(u.uDomT, D.t); gl.uniform2f(u.uDomO, D.x, D.y);
+  gl.uniform1f(u.uDom2, { void: 1, shrine: 2, resonance: 3 }[S.dom2.kind] || 0); gl.uniform1f(u.uDomT2, S.dom2.t); gl.uniform3f(u.uClash, S.clash.on ? S.clash.s : 0, S.clash.b * ASP, duo.on ? 1 : 0);
+  gl.uniform4f(u.uMoth, S.moth.x, S.moth.y, .50 * mix(.6, 1, ease(S.moth.t / 1.5)), S.moth.on ? ease(S.moth.s) : 0); gl.uniform1f(u.uMothT, S.moth.ph);
   gl.uniform1fv(u.uStr, S.str); gl.uniform3f(u.uMode, S.mode3[0], S.mode3[1], ease(S.mode3[2])); gl.uniform4f(u.uHit, S.hit.x, S.hit.y, S.hit.t, calm < 1 ? 0 : 1);
   const cuts = new Float32Array(32).fill(-1); S.cuts.forEach((c, i) => cuts.set([c[0], c[1], c[2], T - c[3]], i * 4)); gl.uniform4fv(u.uCut, cuts);
   gl.drawArrays(gl.TRIANGLES, 0, 3);
@@ -876,7 +1048,8 @@ function draw(dt) {
   bind(0, RT.main.t, u.uTex); RT.b.forEach((b, i) => bind(i + 1, b[1].t, u['uB' + (i + 1)])); bind(4, txtTex, u.uTxt);
   const tt = title.now ? T - title.t0 : 99, ta = title.now ? ease((tt - .25) / .35) * (1 - ease((tt - 3.4) / .8)) : 0;
   gl.uniform1f(u.uAsp, ASP); gl.uniform1f(u.uAb, (S.shake * .012 + .0006) * calm); gl.uniform1f(u.uT, T); gl.uniform1f(u.uTxtA, ta); gl.uniform1f(u.uTxtW, 1.0 * clamp(tt / .9) + .13);
-  gl.uniform1f(u.uBloom, Math.max(D.p, clamp(Math.max(B.s, R.s, U.s, S.erase, S.hit.t >= 0 ? .8 : 0)))); gl.uniform3fv(u.uFlash, S.flash.map(v => v * (calm < 1 ? .2 : 1)));
+  gl.uniform1f(u.uBloom, Math.max(D.p, clamp(Math.max(B.s, R.s, U.s, S.erase, S.hit.t >= 0 ? .8 : 0, S.moth.on ? S.moth.s * .9 : 0)))); gl.uniform3fv(u.uFlash, S.flash.map(v => v * (calm < 1 ? .2 : 1)));
+  if (replay.on) { gl.uniform1f(u.uTxtA, 0); gl.drawArrays(gl.TRIANGLES, 0, 3); replay.frame(ta); gl.uniform1f(u.uTxtA, ta); }   // clips get their own lettering
   gl.drawArrays(gl.TRIANGLES, 0, 3);
 }
 
@@ -896,18 +1069,18 @@ async function loadTracking() {
   catch (e) { console.warn('body cut-out unavailable', e); say('Hands are ready. The body cut-out did not load, so domains use a soft outline.'); }
 }
 function track2(now) {
-  if (video.readyState < 2 || video.currentTime === hands.last) return;
+  if (hands.busy || video.readyState < 2 || video.currentTime === hands.last) return;
   hands.last = video.currentTime; body.n++;
   gl.pixelStorei(gl.UNPACK_FLIP_Y_WEBGL, true); gl.activeTexture(gl.TEXTURE0); gl.bindTexture(gl.TEXTURE_2D, camTex); gl.texImage2D(gl.TEXTURE_2D, 0, gl.RGBA, gl.RGBA, gl.UNSIGNED_BYTE, video);
   if (hands.task) {
     const r = hands.task.detectForVideo(video, now), flip = facing === 'user';
     hands.list = dedupe(r.landmarks.map((l, i) => readHand(l.map(q => ({ x: (flip ? 1 - q.x : q.x) * ASP, y: 1 - q.y, z: q.z })), r.worldLandmarks?.[i])));
   }
-  const casting = S.dom.kind || S.chargeCross > .3 || S.chargeJoin > .3 || S.chargeRock > .3;
+  const casting = S.dom.kind || S.chargeCross > .3 || S.chargeJoin > .3 || S.chargeRock > .3 || duo.on && T % 1 < .3;
   if (face.task && (casting || !face.warm)) {            // one early run, so the first domain does not stutter
-    const f = face.task.detectForVideo(video, now).faceLandmarks?.[0]; face.warm = true; if (f) face.read(f, facing === 'user');
+    const f = face.task.detectForVideo(video, now).faceLandmarks; face.warm = true; if (f?.length) face.read(f, facing === 'user');
   }
-  const wanted = S.dom.kind || S.chargeCross > .05 || S.chargeRock > .05 || S.chargeJoin > .05 || S.near || !body.ready;
+  const wanted = S.dom.kind || S.chargeCross > .05 || S.chargeRock > .05 || S.chargeJoin > .05 || S.near || S.moth.on || S.chargeWings > .05 || duo.on || !body.ready;
   if (body.task && wanted && body.n % 2 === 0) body.task.segmentForVideo(small(), now, r => {
     const m = r.confidenceMasks?.[r.confidenceMasks.length - 1]; if (m) setMask(m.getAsFloat32Array(), m.width, m.height);
   });
@@ -988,15 +1161,54 @@ const sound = {
   },
   pluck(i, v) { const f = 110 * Math.pow(2, [0, 3, 5, 7, 10, 12, 15, 17, 19, 22, 24][i] / 12); this.tone('triangle', f, f * .999, .22 * v, .004, 2.2); this.tone('sawtooth', f * 2.003, f * 2, .045 * v, .003, .7); this.tone('sine', f * 3, f * 3, .05 * v, .003, .5); },
   hit() { this.tone('sine', 190, 28, 1.2, .004, .5); this.hiss(9000, 400, .8, .8, .003, .28); this.tone('sine', 1900, 1880, .05, .02, .36); this.tone('sine', 95, 20, 1.2, .005, 1.8, .34); this.hiss(7000, 120, .7, 1, .01, 1.3, .34, 'lowpass'); },
+  moth() { this.tone('sine', 48, 70, .8, .8, 3); this.hiss(120, 900, .8, .5, 1, 2.4, 0, 'lowpass'); [207.7, 246.9, 311.1].forEach((f, i) => this.tone('sine', f, f * .994, .05, 1.2, 5, .5 + i * .3)); },
+  flap() { this.hiss(500, 90, .7, .55, .09, .5, 0, 'lowpass'); this.tone('sine', 62, 34, .35, .06, .5); },
+  clash() { this.tone('sine', 140, 26, 1.2, .005, 1.8); this.hiss(9000, 300, .7, .9, .005, .9); this.tone('sawtooth', 58, 61, .09, .4, 5); this.tone('sawtooth', 82, 77, .07, .4, 5); },
+  grind() { this.hiss(rnd(7000, 2200), rnd(1800, 500), 4, .28, .004, rnd(.16, .06)); },
+  win() { this.tone('sine', 170, 24, 1.3, .004, 2.4); this.hiss(10000, 90, .6, 1.1, .004, 1.8, 0, 'lowpass'); this.tone('triangle', 392, 392, .10, .05, 2.6, .1); },
   cut() { this.hiss(rnd(9000, 5000), 1600, 5, .55, .004, .16); this.tone('triangle', rnd(3400, 2300), 1100, .06, .002, .22); },
   close() { this.hiss(6000, 120, 1, .4, .02, .9); this.tone('sine', 220, 45, .35, .02, .9); },
 };
 
 /* ───────────────────────────── recording ───────────────────────────── */
+const clipType = () => ['video/mp4;codecs=avc1.640033,mp4a.40.2', 'video/mp4;codecs=avc1.640028,mp4a.40.2', 'video/mp4;codecs=avc1.42E01E,mp4a.40.2', 'video/mp4;codecs=avc1.640033,opus', 'video/webm;codecs=vp9,opus', 'video/webm'].find(t => window.MediaRecorder?.isTypeSupported(t));
+function saveFile(url, name) { const a = document.createElement('a'); a.href = url; a.download = name; a.click(); }
+/* instant replay: two overlapping recorders always hold the last few seconds, so a clip starts before the move did */
+const replay = {
+  on: false, cv: document.createElement('canvas'), slots: [], due: 0, cx: null, url: null, ext: 'mp4', next: 0,
+  start() {
+    this.type = clipType(); if (!this.type) { say('This browser cannot record replays.'); return; }
+    this.cv.width = duo.on ? 1280 : 720; this.cv.height = duo.on ? 720 : 1280; this.x = this.cv.getContext('2d', { alpha: false });
+    this.stream = this.cv.captureStream(30); sound.tap?.stream.getAudioTracks().forEach(t => this.stream.addTrack(t)); this.ext = this.type.includes('mp4') ? 'mp4' : 'webm';
+    this.on = true; this.due = this.next = 0; $('rep').setAttribute('aria-pressed', true);
+  },
+  stop() { this.on = false; for (const s of this.slots) if (s.r.state !== 'inactive') s.r.stop(); this.slots = []; this.due = 0; $('rep').setAttribute('aria-pressed', false); },
+  mark(after) { if (!this.on) return; const t = performance.now(); if (!this.due) this.first = t; this.due = Math.min(Math.max(this.due, t + after * 1000), this.first + 14000); },
+  frame(alpha) {
+    const c = this.cv, x = this.x, t = performance.now(), sc = c.height / H, want = !duo.on && face.pts && T - face.seen < 1 ? face.pts[1].x / ASP : .5;
+    this.cx = this.cx === null ? want : mix(this.cx, want, .04);
+    const w = Math.min(W, c.width / sc), left = clamp(this.cx * W - w / 2, 0, W - w); x.drawImage(view, left, 0, w, H, 0, 0, c.width, c.height);
+    if (alpha > .01 && title.now) {
+      const [jp, a, b, col] = title.TEXT[title.now]; x.globalAlpha = alpha; x.fillStyle = col; x.textAlign = 'center'; x.shadowColor = 'rgba(0,0,0,.8)'; x.shadowBlur = 18;
+      let s = c.width * .125; const f = n => `800 ${n}px "Shippori Mincho B1",Georgia,serif`; x.font = f(s); s *= Math.min(1, c.width * .88 / x.measureText(b).width);
+      x.font = f(s); x.fillText(b, c.width / 2, c.height * .86); x.font = `700 ${c.width * .042}px "Zen Kaku Gothic New",sans-serif`; x.fillText(a, c.width / 2, c.height * .86 - s * 1.05); x.globalAlpha = 1; x.shadowBlur = 0;
+    }
+    if (this.due && t > this.due) this.finish();
+    else if (!this.due && t > this.next) {
+      const parts = [], r = new MediaRecorder(this.stream, { mimeType: this.type, videoBitsPerSecond: 9e6 }); r.ondataavailable = e => e.data.size && parts.push(e.data); r.start();
+      this.slots.push({ r, parts }); this.next = t + 5000; if (this.slots.length > 2) { const old = this.slots.shift(); old.r.ondataavailable = null; old.r.stop(); }
+    }
+  },
+  finish() {
+    const [keep, ...rest] = this.slots; this.slots = []; this.due = this.next = 0; for (const s of rest) { s.r.ondataavailable = null; s.r.stop(); } if (!keep) return;
+    keep.r.onstop = () => { if (this.url) URL.revokeObjectURL(this.url); this.url = URL.createObjectURL(new Blob(keep.parts, { type: this.type })); $('clipv').src = this.url; $('clipv').play().catch(() => {}); $('clip').hidden = false; };
+    keep.r.stop();
+  },
+};
 function record() {
   if (rec) { rec.stop(); return; }
-  sound.wake();
-  const type = ['video/mp4;codecs=avc1.640033,mp4a.40.2', 'video/mp4;codecs=avc1.640028,mp4a.40.2', 'video/mp4;codecs=avc1.42E01E,mp4a.40.2', 'video/mp4;codecs=avc1.640033,opus', 'video/webm;codecs=vp9,opus', 'video/webm'].find(t => window.MediaRecorder?.isTypeSupported(t));
+  sound.wake(); if (replay.on) replay.stop();
+  const type = clipType();
   if (!type) return say('This browser cannot record. Use a screen recorder instead.');
   quality = Math.max(quality, .8); resizeFor();
   const st = view.captureStream(60); sound.tap?.stream.getAudioTracks().forEach(t => st.addTrack(t));
@@ -1004,8 +1216,8 @@ function record() {
   rec = new MediaRecorder(st, { mimeType: type, videoBitsPerSecond: 16e6 });
   rec.ondataavailable = e => e.data.size && parts.push(e.data);
   rec.onstop = () => {
-    const ext = type.includes('mp4') ? 'mp4' : 'webm', a = document.createElement('a'); a.href = URL.createObjectURL(new Blob(parts, { type })); a.download = `handseal.${ext}`; a.click();
-    setTimeout(() => URL.revokeObjectURL(a.href), 3e4); rec = null; $('rec').textContent = 'Record'; $('rec').classList.remove('on'); say(`Saved handseal.${ext} to your downloads.`);
+    const ext = type.includes('mp4') ? 'mp4' : 'webm', url = URL.createObjectURL(new Blob(parts, { type })); saveFile(url, `handseal.${ext}`);
+    setTimeout(() => URL.revokeObjectURL(url), 3e4); rec = null; $('rec').textContent = 'Record'; $('rec').classList.remove('on'); say(`Saved handseal.${ext} to your downloads.`);
   };
   rec.start(500); $('rec').textContent = 'Stop'; $('rec').classList.add('on');
 }
@@ -1019,6 +1231,7 @@ let manual = false;
 function tick(now, dt) {
   const real = dt;
   if (S.hit.t >= 0) { if (S.hit.t < .34) { dt *= .05; } S.hit.t += real; if (S.hit.t > 1.5) S.hit.t = -1; }   // the frame holds
+  if (S.mode === 'fire' && S.t > .08 && S.t < .30) dt *= .4;                               // a breath before it leaves
   T += dt;
   if (!running) { resizeFor(); attract(T); draw(dt); return; }
   if (!demoMode) { if (S.hit.t < 0 || S.hit.t > .34) track2(now); } else face.dummy();
@@ -1026,8 +1239,10 @@ function tick(now, dt) {
   let hs = hands.list;
   if (simulate !== null) { const s = script(T - simulate); if (s) hs = s; else simulate = null; }
   if (S.near && T - S.near.t > 1.8) S.near = null;
-  logic(hs, dt); draw(dt);
+  if (duo.on && simulate === null) logicDuo(hs, dt); else { if (S.clash.sim) clashStep(dt, 0, 0); logic(S.clash.on ? [] : hs, dt); }
+  draw(dt);
   $('c-purple').style.setProperty('--p', S.mode === 'free' ? Math.min(S.blue.s, S.red.s) * .6 + (S.blue.s + S.red.s) * .2 : 1);
+  $('c-moth').style.setProperty('--p', S.moth.on ? 1 : S.chargeWings); $('c-clash').style.setProperty('--p', S.clash.on ? 1 : 0);
   $('c-void').style.setProperty('--p', S.dom.kind === 'void' ? 1 : S.chargeCross); $('c-resonance').style.setProperty('--p', S.dom.kind === 'resonance' ? 1 : S.chargeRock); $('c-hit').style.setProperty('--p', S.hit.t >= 0 ? 1 : 0); $('c-shrine').style.setProperty('--p', S.dom.kind === 'shrine' ? 1 : S.chargeJoin);
   if (hs.length && !seen) seen = T;
   if (!rec && !demoMode && T - started > 4) { slow = dt > .029 ? slow + dt : Math.max(0, slow - dt * 2); if (slow > 2.5 && quality > .55) { quality *= .82; slow = 0; } }
@@ -1036,7 +1251,7 @@ function tick(now, dt) {
 function resizeFor() { resize(!running || demoMode ? clamp(innerWidth / innerHeight, .5, 2.2) : (video.videoWidth || 16) / (video.videoHeight || 9)); }
 function debug(hs, dt) {
   $('dbg').textContent = `${Math.round(1 / dt)} fps  ${W}x${H}  mode ${S.mode}  domain ${S.dom.kind || '-'}\ncross ${S.chargeCross.toFixed(2)}  join ${S.chargeJoin.toFixed(2)}  rock ${S.chargeRock.toFixed(2)}  fist ${S.chargeFist.toFixed(2)}  body ${body.task ? 'on' : 'off'}  face ${face.task ? (T - face.seen < .5 ? 'seen' : 'on') : 'off'}\n` +
-    hs.map((h, i) => `hand ${i + 1}: index ${+!!h.fingers[0]} middle ${+!!h.fingers[1]} ring ${+!!h.fingers[2]} little ${+!!h.fingers[3]}  ${['point', 'open', 'crossed', 'rock', 'fist'].filter(k => h[k]).join(' ') || '-'}`).join('\n');
+    hs.map((h, i) => `hand ${i + 1}: index ${+!!h.fingers[0]} middle ${+!!h.fingers[1]} ring ${+!!h.fingers[2]} little ${+!!h.fingers[3]}  ${['point', 'open', 'crossed', 'rock', 'wings', 'fist'].filter(k => h[k]).join(' ') || '-'}`).join('\n');
 }
 function say(t, ms = 5000) { $('note').textContent = t; $('note').classList.add('on'); clearTimeout(noteT); noteT = setTimeout(() => $('note').classList.remove('on'), ms); }
 function wakeHud() { $('hud').classList.remove('idle'); clearTimeout(idleT); idleT = setTimeout(() => $('hud').classList.add('idle'), 3500); }
@@ -1065,25 +1280,29 @@ $('start').onclick = async () => {
     }[e.name] || `The camera did not start (${e.name}).`; return;
   }
   try { msg.textContent = 'Loading hand tracking, about 25 MB the first time.'; await loadTracking(); }
-  catch (e) { console.error(e); begin(); body.ready = false; say('Hand tracking did not load. Check your connection and reload. Keys 1 to 5 still work.', 9000); return; }
-  body.ready = false; body.flip = null; begin(); say('Point both index fingers up to start.');
+  catch (e) { console.error(e); begin(); body.ready = false; say('Hand tracking did not load. Check your connection and reload. Keys 1 to 7 still work.', 9000); return; }
+  body.ready = false; body.flip = null; begin(); if (matchMedia('(pointer:fine)').matches && clipType()) replay.start(); say('Point both index fingers up to start.');
 };
-$('demo').onclick = () => { sound.wake(); demoMode = true; begin(); standIn(true); say('Press 1 to 5, or use the buttons below.'); $('flip').hidden = true; };
+$('demo').onclick = () => { sound.wake(); demoMode = true; begin(); standIn(true); say('Press 1 to 7, or use the buttons below.'); $('flip').hidden = true; };
 $('cast').onclick = e => { const b = e.target.closest('button'); if (b) cast(b.id.slice(2)); };
 $('rec').onclick = record;
+$('rep').onclick = () => { sound.wake(); if (rec) return say('Stop recording first.'); replay.on ? replay.stop() : replay.start(); if (replay.on) say('Replays on. Each move is clipped for you to save.'); };
+$('keep').onclick = () => { saveFile(replay.url, `handseal-replay.${replay.ext}`); $('clip').hidden = true; };
+$('drop').onclick = () => { $('clip').hidden = true; };
+$('duo').onclick = () => setDuo(!duo.on);
 $('snd').onclick = () => { sound.on = !sound.on; $('snd').setAttribute('aria-pressed', sound.on); };
 $('flip').onclick = async () => { facing = facing === 'user' ? 'environment' : 'user'; try { await openCamera(); body.flip = null; } catch { facing = 'user'; await openCamera().catch(() => {}); say('No second camera was found.'); } };
 $('full').onclick = () => document.fullscreenElement ? document.exitFullscreen() : document.documentElement.requestFullscreen?.().catch(() => say('Full screen is not available here.'));
 addEventListener('pointermove', wakeHud); addEventListener('pointerdown', wakeHud);
 addEventListener('keydown', e => {
   if (!running || e.repeat || e.ctrlKey || e.metaKey || e.altKey) return;
-  const k = e.key.toLowerCase(); ({ 1: () => cast('purple'), 2: () => cast('void'), 3: () => cast('shrine'), 4: () => cast('resonance'), 5: () => cast('hit'), escape: collapse, r: record, m: () => $('snd').click(), f: () => $('full').click(), d: () => $('dbg').hidden = !$('dbg').hidden })[k]?.();
+  const k = e.key.toLowerCase(); ({ 1: () => cast('purple'), 2: () => cast('void'), 3: () => cast('shrine'), 4: () => cast('resonance'), 5: () => cast('hit'), 6: () => cast('moth'), 7: () => cast('clash'), escape: collapse, r: record, m: () => $('snd').click(), f: () => $('full').click(), d: () => $('dbg').hidden = !$('dbg').hidden })[k]?.();
 });
 let rs; addEventListener('resize', () => { clearTimeout(rs); rs = setTimeout(() => { if (!running || demoMode) { resizeFor(); standIn(demoMode); } }, 150); });
 
 resizeFor(); standIn(false); requestAnimationFrame(frame);
 /* test hook: step the clock by hand */
-window.__hp = { S, CFG, readHand, dedupe, cast, step(n, dt = 1 / 30) { manual = true; for (let i = 0; i < n; i++) tick(performance.now(), dt); }, hands, body, face, feed(h) { hands.list = h; }, get size() { return [W, H, quality]; } };
+window.__hp = { S, CFG, readHand, dedupe, cast, step(n, dt = 1 / 30) { manual = true; for (let i = 0; i < n; i++) tick(performance.now(), dt); }, hands, body, face, duo, setDuo, replay, feed(h) { hands.list = h; }, get size() { return [W, H, quality]; } };
 </script>
 </body>
 </html>
