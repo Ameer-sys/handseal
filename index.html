@@ -117,8 +117,7 @@ const CFG = {
   clashPush: .16,       // how fast a held sign pushes the border (screens per second)
   aimPush: .08,         // how far the hand must travel while firing to aim purple
   holdRock: .40,        // seconds the rock sign must be held
-  punchGrow: 1.38,      // how much the fist must grow in a quarter second (lower = easier)
-  punchMove: .40,       // or how far it must travel (screen heights)
+  holdThree: .55,       // seconds three fingers must be held
   holdFist: .60,        // seconds of fist that closes a domain
   crossGap: .32,        // bigger = crossed fingers trigger more easily
   joinDist: 1.25,       // palm distance (in palm lengths) counted as joined
@@ -152,9 +151,7 @@ const ICON = {
     ${hand(['M37 62L30 18', 'M64 62L72 24'], '#ffc65c')}${palm(32, 56, '#ffc65c')}${line('M46 58L46 68M56 58L56 68', '#0d0b14', 3)}${line('M34 78L56 74', '#0d0b14', 3)}</svg>`,
   wings: `<svg class="sign" viewBox="0 0 100 100" aria-hidden="true">${hand(['M38 72L13 50', 'M63 62L80 26'], '#b9c2e8')}${palm(32, 56, '#b9c2e8')}${line('M42 58L42 68M50 58L50 68M58 58L58 68', '#0d0b14', 3)}</svg>`,
   clash: `<svg class="sign" viewBox="0 0 100 100" aria-hidden="true"><path d="M46 12A38 38 0 0 0 46 88L40 66L50 52L40 38Z" fill="#22a8ff"/><path d="M56 12A38 38 0 0 1 56 88L50 66L60 52L50 38Z" fill="#ff4a2a"/></svg>`,
-  punch: `<svg class="sign" viewBox="0 0 100 100" aria-hidden="true">
-    <rect x="28" y="34" width="44" height="38" rx="12" fill="#b4ff4a"/>${line('M39 36L39 52M50 36L50 52M61 36L61 52', '#0d0b14', 3)}
-    ${line('M50 22L50 8M24 30L13 20M76 30L87 20M20 56L6 58M80 56L94 58', '#b4ff4a', 5)}</svg>`,
+  three: `<svg class="sign" viewBox="0 0 100 100" aria-hidden="true">${hand(['M38 60L30 22', 'M49 58L49 14', 'M60 60L68 22'], '#7fe0bb')}${palm(32, 56, '#7fe0bb')}${line('M66 62L66 70', '#0d0b14', 3)}${line('M34 78L54 74', '#0d0b14', 3)}</svg>`,
   join: `<svg class="sign" viewBox="0 0 100 100" aria-hidden="true">
     ${hand(['M30 66L47 18', 'M70 66L53 18', 'M24 62L34 40L46 44', 'M76 62L66 40L54 44'], '#ff5a43')}
     <rect x="12" y="58" width="34" height="30" rx="11" fill="#ff5a43"/><rect x="54" y="58" width="34" height="30" rx="11" fill="#ff5a43"/></svg>`,
@@ -165,7 +162,7 @@ $('signs').innerHTML = [
   ['cross', 'Infinite Void', 'Cross your index and middle finger on one hand. Your eyes turn blue.'],
   ['join', 'Malevolent Shrine', 'Start with both hands apart, then press them together. Your eyes turn red.'],
   ['rock', 'Resonance', 'Make the rock sign. Then pluck the strings with your fingertips.'],
-  ['punch', 'Breakpoint', 'Make a fist and throw a quick punch at the camera.'],
+  ['three', 'Celadon', 'Hold up your index, middle and ring fingers to call a guardian. Its hands follow yours.'],
   ['wings', 'Gloam Moth', 'Stick out your thumb and little finger, like wings. Move your hand to lead it.'],
   ['clash', 'Domain clash', 'Turn on Two players. Each open a domain, then hold your sign to push back.'],
 ].map(([i, b, s]) => `<li>${ICON[i]}<div><b>${b}</b><span>${s}</span></div></li>`).join('');
@@ -174,7 +171,7 @@ $('cast').innerHTML = [
   ['void', 'cross', '#dfe6ff', 'Infinite Void (key 2)'],
   ['shrine', 'join', '#ff5a43', 'Malevolent Shrine (key 3)'],
   ['resonance', 'rock', '#ffc65c', 'Resonance (key 4)'],
-  ['hit', 'punch', '#b4ff4a', 'Breakpoint (key 5)'],
+  ['guard', 'three', '#7fe0bb', 'Celadon (key 5)'],
   ['moth', 'wings', '#b9c2e8', 'Gloam Moth (key 6)'],
   ['clash', 'clash', '#ffffff', 'Domain clash (key 7)'],
 ].map(([k, i, c, t]) => `<button id="c-${k}" style="--c:${c}" title="${t}" aria-label="${t}">${ICON[i]}</button>`).join('');
@@ -195,7 +192,7 @@ uniform vec2 uDomO;
 uniform sampler2D uFace; uniform vec4 uFaceBox;   // eyes: x, y, size, strength
 uniform float uDom2, uDomT2, uMothT; uniform vec3 uClash; uniform vec4 uMoth;   // second domain; on, border, centre shift; x y size strength
 float gT;
-uniform float uStr[11]; uniform vec3 uMode; uniform vec4 uHit;   // string swing, plate pattern, punch x y age calm
+uniform float uStr[11]; uniform vec3 uMode; uniform vec4 uGuard, uPalms; uniform float uBuild;   // string swing, plate pattern, guardian x y size strength, its hands, how built
 uniform vec4 uCut[8];                    // x, y, angle, age (<0 = off)
 
 float hash(vec2 p){ p=fract(p*vec2(123.34,456.21)); p+=dot(p,p+45.32); return fract(p.x*p.y); }
@@ -387,26 +384,52 @@ vec4 moth(vec2 p){
   c=mix(c,vec3(.28,.33,.55),an*(1.-in_));
   return vec4(c,clamp(max(in_,max(bd,an)),0.,1.));
 }
-/* ---- breakpoint: the picture is glass ---- */
+/* ---- broken pieces, used by the guardian ---- */
 vec3 shard(vec2 g){                                      // which piece, and how near its edge
   vec2 id=floor(g), f=fract(g), best=vec2(0.); float a=9., b=9.;
   for(int y=-1;y<=1;y++) for(int x=-1;x<=1;x++){ vec2 o=vec2(float(x),float(y)), n=id+o, h=vec2(hash(n+.7),hash(n+5.3)); float d=length(o+h*.86-f);
     if(d<a){ b=a; a=d; best=n; } else if(d<b) b=d; }
   return vec3(best,b-a);
 }
+/* ---- celadon: a guardian of glazed porcelain with a lit kiln inside ---- */
+vec4 blob(vec2 q, vec2 c, vec2 r){ vec2 e=(q-c)/r; float d=dot(e,e); return vec4(e, sqrt(max(1.-d,0.)), smoothstep(1.,.965,d)); }
+void lay(inout vec4 n, vec4 b){ if(b.w>0.) n=vec4(mix(n.xyz,b.xyz,b.w),max(n.w,b.w)); }
+vec4 capsule(vec2 q, vec2 a, vec2 b, float r){ vec2 pa=q-a, ba=b-a; float h=clamp(dot(pa,ba)/dot(ba,ba),0.,1.); vec2 e=(pa-ba*h)/r; float d=dot(e,e); return vec4(e,sqrt(max(1.-d,0.)),smoothstep(1.,.94,d)); }
+void mitt(inout vec4 n, vec2 q, float s){                // one big four-fingered hand
+  q.x*=s; q=rot(-.12)*q;
+  lay(n,capsule(q,vec2(.0,-.75),vec2(.0,-.20),.125));
+  for(int i=0;i<3;i++){ float f=float(i)-1.; lay(n,capsule(q,vec2(f*.115,.06),vec2(f*.165,.36-.05*abs(f)),.066)); }
+  lay(n,capsule(q,vec2(-.10,-.06),vec2(-.29,.12),.066));
+  lay(n,blob(q,vec2(0.,-.02),vec2(.205,.215)));
+}
+vec4 guardianAt(vec2 p){
+  vec2 q=(p-uGuard.xy)/uGuard.z; if(abs(q.x)>2.4) return vec4(0.);
+  vec3 s=shard(q*4.6+31.); float h=hash(s.xy), go=smoothstep(h*.75,h*.75+.25,uBuild), away=1.-go;
+  vec2 o=(vec2(hash(s.xy+2.),hash(s.xy+6.))-vec2(.5,.85))*away*1.1; q+=o; vec2 P=p+o*uGuard.z;
+  vec4 n=vec4(0.);
+  lay(n,blob(q,vec2(0.,-.78),vec2(1.02,.72)));                                   // shoulders
+  lay(n,blob(q,vec2(-.78,-.40),vec2(.34,.30))); lay(n,blob(q,vec2(.78,-.40),vec2(.34,.30)));
+  lay(n,capsule(q,vec2(0.,-.20),vec2(0.,.10),.20));
+  lay(n,blob(q,vec2(0.,.42),vec2(.60,.40)));                                     // a jar for a head
+  float lip=smoothstep(1.,.93,dot((q-vec2(0.,.84))/vec2(.27,.055),(q-vec2(0.,.84))/vec2(.27,.055)));
+  lay(n,capsule(q,vec2(0.,.72),vec2(0.,.80),.19)); lay(n,vec4((q-vec2(0.,.84))/vec2(.27,.055),.5,lip));
+  mitt(n,(P-uPalms.xy)/uGuard.z,1.); mitt(n,(P-uPalms.zw)/uGuard.z,-1.);
+  float a=n.w*step(.02,go); if(a<.01) return vec4(0.);
+  vec3 N=normalize(vec3(n.xy,n.z+.15)), Ld=normalize(vec3(-.45,.75,.65)); float df=max(dot(N,Ld),0.), sp=pow(max(dot(N,normalize(Ld+vec3(0.,0.,1.))),0.),46.), fr=pow(1.-clamp(N.z,0.,1.),2.6);
+  float gl=fbm(q*2.6+4.); vec3 c=mix(vec3(.10,.27,.24),vec3(.70,.90,.80),df*.80+gl*.30)*(.26+df*.74);
+  vec3 k=shard(q*11.+3.); c*=1.-.26*smoothstep(.035,.0,k.z);                      // crazed glaze
+  float seam=smoothstep(.055,.0,s.z), heat=.55+.45*sin(uT*1.9+h*6.);
+  c=mix(c,vec3(1.55,.72,.18)*heat,seam*.85*step(.45,hash(s.xy+9.)));             // kiln light in the seams
+  c+=vec3(.95,1.,.96)*sp*.50+vec3(.35,.70,.60)*fr*.35;
+  vec2 f=vec2(abs(q.x),q.y); float lid=length((f-vec2(.345,.47))/vec2(.120,.056)), cut_=length((f-vec2(.345,.506))/vec2(.136,.056));
+  float eye=smoothstep(1.,.75,lid)*smoothstep(.85,1.05,cut_); c=mix(c,vec3(2.1,1.25,.42),eye); c+=vec3(1.1,.55,.14)*exp(-lid*lid*.55)*.35*step(abs(q.y-.47),.4);
+  c=mix(c,vec3(1.9,1.0,.32),smoothstep(.75,.2,dot((q-vec2(0.,.845))/vec2(.235,.036),(q-vec2(0.,.845))/vec2(.235,.036))));   // the kiln, open at the top
+  c+=vec3(1.4,1.,.5)*away*step(.03,go)*1.1;
+  return vec4(c,a*smoothstep(0.,.35,go));
+}
 vec3 tint(float k){ return k<1.5?vec3(1.4,1.5,2.):k<2.5?vec3(2.,.35,.1):vec3(2.,1.3,.45); }
 void main(){
   vec2 p=v*vec2(uAsp,1.)+uShake;
-  float crack=0., facet=0.;
-  if(uHit.z>=0.){
-    vec2 d=p-uHit.xy; float l=length(d), age=uHit.z, t=max(age-.34,0.), f=floor(age*22.), row=floor(p.y*26.);
-    vec3 s=shard(d/(l+1e-3)*log(1.+l*7.)*2.5+17.);
-    float got=smoothstep(age*8.,age*8.-.35,l), loose=age<.34?.012*got:.15*exp(-t*5.)*uHit.w;
-    vec2 h=vec2(hash(s.xy),hash(s.xy+3.1))-.5;
-    crack=smoothstep(.075,.0,s.z)*got*(age<.34?1.:exp(-t*5.5)); facet=(h.x+h.y)*got*(age<.34?1.:exp(-t*4.));
-    p+=h*2.*loose+d*(h.x*.35)*loose*6.;
-    p.x+=(hash(vec2(row,f))-.5)*.10*step(.80,hash(vec2(row,f+7.)))*exp(-age*7.)*uHit.w;
-  }
   float cutGlow=0., cutDark=0.;
   for(int i=0;i<8;i++){ vec4 k=uCut[i]; if(k.w<0.) continue;
     vec2 dir=vec2(cos(k.z),sin(k.z)), d=p-k.xy; float side=dot(d,vec2(-dir.y,dir.x)), al=dot(d,dir);
@@ -420,9 +443,6 @@ void main(){
   { vec2 d=uBlue.xy-p; float r=length(d)/uBlue.z; w-=-d*uBlue.w*.62*exp(-r*r*.075)/(1.+r*.35); }
   { vec2 d=p-uRed.xy; float r=length(d)/uRed.z; w-=d*uRed.w*.50*exp(-r*r*.09)*(1.+.35*sin(r*5.-uT*14.)); }
   { vec2 d=p-uPur.xy; float l=length(d), r=l/uPur.z; w+=rot(uPur.w*1.3*exp(-r*r*.22))*d-d; }
-
-  if(uHit.z>=0.){ vec2 d=p-uHit.xy; float l=length(d), a=max(uHit.z-.34,0.), R=a*2.6;   // punch shock wave
-    w-=d/(l+1e-3)*exp(-abs(l-R)*15.)*.085*exp(-a*3.5)*step(.001,a); }
 
   float me=who(w);
   vec3 c=cam(w);
@@ -455,6 +475,13 @@ void main(){
     for(int i=0;i<3;i++){ float g=float(i), k=floor(uT*16.), j=(fbm(vec2(p.y*(8.+g*4.)+g*13.,k*1.9+g))-.47)*.34;
       c+=mix(A,B,step(0.,j))*.0013/(abs(q-j)+.0013)*smoothstep(.14,.02,abs(q-j))*uClash.x*step(.35,hash(vec2(k,g+2.))); }
   }
+  if(uGuard.w>.003){
+    c*=1.-.40*uGuard.w*(1.-reg*.7);
+    vec4 m=guardianAt(p); float rm=clamp(me*3.-who(w+vec2(.010,0.))-who(w-vec2(.010,0.))-who(w+vec2(0.,.010)),0.,1.);
+    vec2 st=(p-uGuard.xy)/uGuard.z; float up=max(st.y-.84,0.), sx=st.x+(fbm(vec2(st.y*3.-uT*1.3,2.))-.47)*up, plume=smoothstep(.0,.05,up)*exp(-up*2.6)*exp(-sx*sx/(.016+up*.10))*fbm(vec2(st.x*5.,st.y*4.-uT*1.8));
+    c=mix(c,m.rgb,m.a*(1.-me)*uGuard.w)+vec3(1.3,.75,.28)*plume*1.5*(1.-me)*uGuard.w*smoothstep(.7,1.,uBuild);
+    c+=rm*vec3(.75,.95,.70)*uGuard.w*(1.-reg)*.7;
+  }
   if(uMoth.w>.003){
     c*=1.-.52*uMoth.w*(1.-reg*.55);
     vec4 m=moth(p); float rimm=clamp(me*3.-who(w+vec2(.010,0.))-who(w-vec2(.010,0.))-who(w+vec2(0.,.010)),0.,1.);
@@ -481,16 +508,6 @@ void main(){
     float gone=smoothstep(k-.02,k+.02,n)*uErase, ed=exp(-abs(n-k)*30.)*uErase*step(.001,uClear)*(1.-smoothstep(.85,1.,uClear));
     c=mix(c,vec3(.012,.0,.03)+vec3(.20,.04,.42)*pow(fbm(p*3.+uT*.6),3.),gone);
     c+=ed*vec3(.95,.30,1.7)*1.5;
-  }
-  if(uHit.z>=0.){                                        // the punch: the frame stops, then breaks
-    vec2 d=v*vec2(uAsp,1.)-uHit.xy; float l=length(d), an=atan(d.y,d.x), age=uHit.z, f=floor(age*20.), t=max(age-.34,0.);
-    float hold=step(age,.34)*uHit.w, L=dot(c,vec3(.3,.59,.11));
-    vec3 dark=vec3(.012,.050,.010), acid=vec3(.62,1.55,.16);
-    vec3 ink=mix(vec3(.94,1.,.88),dark,smoothstep(.10,.34,L+facet*.16+(ns(p*260.)-.5)*.10));
-    float ray=step(.82,hash(vec2(floor(an*42.),f)))*smoothstep(.25,.6,l*(.75+.5*hash(vec2(floor(an*42.),f+4.))));
-    c=mix(c*(1.+facet*.7),mix(ink,dark,ray*.9),hold);
-    c=mix(c,mix(acid,vec3(1.5,1.6,1.3),smoothstep(.55,1.,crack)),crack*.95);
-    c+=acid*exp(-l*l*190.)*exp(-t*7.)*1.5+acid*exp(-abs(l-t*2.6)*42.)*step(.001,t)*exp(-t*4.)*1.2;
   }
   c*=1.-cutDark; c+=cutGlow*vec3(1.05,.93,.9);
   o=vec4(max(c,0.),1.);
@@ -583,7 +600,7 @@ const title = {
     purple: ['虚式茈', 'Hollow Technique', 'Purple', '#f0dcff'],
     void: ['無量空処', 'Domain Expansion', 'Infinite Void', '#f2f6ff'],
     resonance: ['共鳴', 'Original Domain', 'Resonance', '#fff0cf'],
-    hit: ['一撃', 'Impact', 'Breakpoint', '#f1ffe0'],
+    guard: ['青磁', 'Porcelain Guardian', 'Celadon', '#e2fff3'],
     moth: ['影蛾', 'Living Shadow', 'Gloam Moth', '#e4e9ff'],
     clash: ['領域衝突', 'Two domains, one room', 'Domain Clash', '#ffffff'],
     shrine: ['伏魔御廚子', 'Domain Expansion', 'Malevolent Shrine', '#ffe4d6'],
@@ -606,7 +623,7 @@ const title = {
     gl.pixelStorei(gl.UNPACK_PREMULTIPLY_ALPHA_WEBGL, false);
   },
 };
-for (const s of ['虚式茈無量空処伏魔御廚子共鳴一撃影蛾領域衝突', 'Hollow Purple']) document.fonts?.load(`800 80px "Shippori Mincho B1"`, s).then(() => title.redraw()).catch(() => {});
+for (const s of ['虚式茈無量空処伏魔御廚子共鳴青磁影蛾領域衝突', 'Hollow Purple']) document.fonts?.load(`800 80px "Shippori Mincho B1"`, s).then(() => title.redraw()).catch(() => {});
 
 /* ───────────────────────────── particles ───────────────────────────── */
 const N = 2600, pt = Array.from({ length: N }, () => ({ l: 0 })); let pn = 0;
@@ -647,7 +664,7 @@ const S = {
   blue: orb(), red: orb(), pur: orb(), mode: 'free', t: 0, mid: { x: 0, y: 0 }, ang: 0, gap: 0,
   dom: { kind: null, p: 0, t: 0, x: 0, y: 0, closing: false }, cuts: [], nextCut: 0,
   shake: 0, flash: [0, 0, 0], erase: 0, clear: 0, ab: 0,
-  chargeCross: 0, chargeJoin: 0, chargeFist: 0, chargeRock: 0, str: new Float32Array(11), mode3: [2, 4, 0], strum: 0, fingers: [], trail: [], hit: { x: 0, y: 0, t: -1 }, hitCool: 0,
+  chargeCross: 0, chargeJoin: 0, chargeFist: 0, chargeRock: 0, str: new Float32Array(11), mode3: [2, 4, 0], strum: 0, fingers: [], guard: { on: false, s: 0, t: 0, x: 0, y: 0, closing: false, l: { x: 0, y: 0 }, r: { x: 0, y: 0 } }, chargeThree: 0,
   moth: { on: false, s: 0, t: 0, x: 0, y: 0, ph: 0, closing: false }, chargeWings: 0, palm: [], aim: null, owner: null,
   dom2: { kind: null, t: 0 }, clash: { on: false, s: 0, b: .5, t: 0, from: 0, sim: false, win: 0, tick: 0 }, openFor: 0, newFor: 0, apart: -9, near: null, cool: 0,
 };
@@ -678,7 +695,7 @@ function readHand(lm, w) {
   return {
     size, c, lm, tip: { x: lm[8].x + dir.x / dl * size * .34, y: lm[8].y + dir.y / dl * size * .34 },
     fingers: [I, M, R, L], crossed,
-    point: I && !M && !R && !L, rock: I && !M && !R && L && !crossed, wings: !I && !M && !R && L, open: I && M && R && L, fist: !I && !M && !R && !L && out(5) < .95 && out(9) < .95, long: M && R,
+    point: I && !M && !R && !L, rock: I && !M && !R && L && !crossed, wings: !I && !M && !R && L, three: I && M && R && !L, open: I && M && R && L, fist: !I && !M && !R && !L && out(5) < .95 && out(9) < .95, long: M && R,
     midTip: { x: (lm[12].x + lm[16].x) / 2, y: (lm[12].y + lm[16].y) / 2 },
   };
 }
@@ -772,14 +789,13 @@ function logic(hs, dt) {
   const rk = hs.find(h => h.rock);
   const wg = hs.find(h => h.wings);
   fill('chargeWings', wg && !busy && !S.moth.on, CFG.holdWings); if (S.chargeWings >= 1) summon();
+  fill('chargeThree', hs.some(h => h.three) && !busy && !S.guard.on, CFG.holdThree); if (S.chargeThree >= 1) guardian();
   fill('chargeRock', rk && !busy && D.kind !== 'resonance', CFG.holdRock);
   if (S.chargeRock >= 1 && rk) expand('resonance', rk.c.x, rk.c.y);
-  if (S.mode === 'free') punch(hs);
-  S.hitCool -= dt;
   fill('chargeJoin', joined(hs) && !busy && D.kind !== 'shrine', CFG.holdTogether);
   if (S.chargeCross >= 1 && cr) expand('void', cr.tip.x, cr.tip.y);
   if (S.chargeJoin >= 1) expand('shrine', S.near?.x ?? ASP / 2, S.near?.y ?? .4);
-  domainStep(hs, dt); mothStep(hs, dt);
+  domainStep(hs, dt); mothStep(hs, dt); guardStep(hs, dt);
 }
 function domainStep(hs, dt) {
   const D = S.dom, C = S.clash, fill = (k, yes, hold) => S[k] = clamp(S[k] + (yes ? dt / hold : -dt * .9)), has = k => D.kind === k || C.on && S.dom2.kind === k;
@@ -822,6 +838,7 @@ function expand(kind, x, y) {
 /* gloam moth: thumb and little finger out, like wings */
 function summon() {
   Object.assign(S.moth, { on: true, s: 0, t: 0, x: ASP / 2, y: .10, ph: 0, closing: false }); S.chargeWings = 0; S.mothFist = 0;
+  if (S.guard.on) S.guard.closing = true;
   S.shake = .7; title.show('moth'); sound.moth(); replay.mark(4.5);
 }
 function mothStep(hs, dt) {
@@ -833,6 +850,25 @@ function mothStep(hs, dt) {
   S.mothFist = clamp((S.mothFist || 0) + (M.t > 2 && hs.some(h => h.fist) ? dt / CFG.holdFist : -dt * .9));
   if (!M.closing && (M.t > 15 || S.mothFist >= 1)) { M.closing = true; sound.flap(); }
   if (M.closing && M.s <= 0) M.on = false;
+}
+/* celadon: three fingers up */
+function guardian() {
+  Object.assign(S.guard, { on: true, s: 0, t: 0, x: ASP / 2, y: .43, closing: false, l: { x: ASP / 2 - .62, y: .1 }, r: { x: ASP / 2 + .62, y: .1 } }); S.chargeThree = 0; S.guardFist = 0;
+  if (S.moth.on) S.moth.closing = true;
+  S.shake = .8; title.show('guard'); sound.guard(); replay.mark(4.5);
+}
+function guardStep(hs, dt) {
+  const G = S.guard; if (!G.on) return; G.t += dt; G.s = clamp(G.s + dt * (G.closing ? -1 : 1.2));
+  const k = 1 - Math.exp(-dt * 3.4), c = ASP / 2, far = Math.min(c - .16, .72), bob = Math.sin(G.t * 1.1) * .014; G.y = .43 + bob; G.x = c;
+  for (const [o, side] of [[G.l, -1], [G.r, 1]]) {        // each huge hand answers yours on that side
+    const h = hs.find(h => Math.sign(h.c.x - c) === side), x = h ? clamp(c + (h.c.x - c) * 1.35, .14, ASP - .14) : c + side * far, y = h ? clamp(h.c.y + .08, .16, .84) : .30 + bob * 1.6;
+    o.x = mix(o.x, side * Math.max(side * (x - c), .40) + c, k); o.y = mix(o.y, y, k);
+  }
+  if (!G.closing && G.t < 1.9) { S.shake = Math.max(S.shake, .2); for (let i = 0; i < 4; i++) emit(3, G.x + rnd(.75, -.75), rnd(.9, .05), rnd(.05, -.05), rnd(.16, .02), rnd(1.4, .5), rnd(.011, .004), 1.4, .85, .4); }
+  else if (Math.random() < dt * .9) sound.chime();
+  S.guardFist = clamp((S.guardFist || 0) + (G.t > 2.5 && hs.some(h => h.fist) ? dt / CFG.holdFist : -dt * .9));
+  if (!G.closing && (G.t > 16 || S.guardFist >= 1)) { G.closing = true; sound.close(); }
+  if (G.closing && G.s <= 0) G.on = false;
 }
 /* domain clash */
 function startClash(left, right, from, sim) {            // from: 0 when the left domain was already open, 1 when the right was
@@ -861,7 +897,7 @@ function win(side) {
 /* two players: each half of the picture is one person */
 const duo = { on: false, p: [0, 1].map(() => ({ kind: null, cool: 0, c: {}, near: null, apart: -9 })) };
 function logicDuo(hs, dt) {
-  const { dom: D, clash: C } = S; S.t += dt; S.hitCool -= dt; punch(hs);
+  const { dom: D, clash: C } = S; S.t += dt;
   if (!D.kind) { for (const q of duo.p) q.kind = null; S.owner = null; }
   const held = duo.p.map((q, i) => {
     const mine = hs.filter(h => h.c.x < ASP / 2 === (i === 0)); q.cool -= dt; if (q.near && T - q.near.t > 1.8) q.near = null;
@@ -875,7 +911,7 @@ function logicDuo(hs, dt) {
     return +(q.kind === 'shrine' ? mine.some(h => h.long && !h.crossed && !h.point && !h.rock) : !!sign[q.kind]);
   });
   clashStep(dt, held[0], held[1]);
-  domainStep(S.owner === null ? hs : hs.filter(h => h.c.x < ASP / 2 === (S.owner === 0)), dt); mothStep(hs, dt);
+  domainStep(S.owner === null ? hs : hs.filter(h => h.c.x < ASP / 2 === (S.owner === 0)), dt); mothStep(hs, dt); guardStep(hs, dt);
 }
 async function setDuo(on) {
   if (demoMode) { cast('clash'); return; }
@@ -906,20 +942,7 @@ function playStrings(hs, dt) {
   }
   S.fingers = next;
 }
-/* breakpoint: a fist that rushes at the camera, or across it */
-function punch(hs) {
-  S.trail = S.trail.filter(o => T - o.t < .30);
-  for (const h of hs) if (h.fist) {
-    const o = S.hitCool <= 0 && S.trail.find(o => T - o.t > .06 && (h.size / o.size > CFG.punchGrow && hyp(h.c, o) < .4 || hyp(h.c, o) > CFG.punchMove && hyp(h.c, o) < .9));
-    if (o) { strike(h.c.x, h.c.y + h.size * .3); break; }
-  }
-  for (const h of hs) if (h.fist) S.trail.push({ t: T, x: h.c.x, y: h.c.y, size: h.size });
-}
-function strike(x, y) {
-  S.hit = { x, y, t: 0 }; S.hitCool = 1.5; S.trail = []; S.chargeFist = 0; replay.mark(2.6); title.show('hit'); sound.hit();
-  for (let i = 0; i < 260; i++) { const a = rnd(6.283), v = rnd(2.4, .3), g = Math.random() < .5; emit(0, x, y, Math.cos(a) * v, Math.sin(a) * v, rnd(1, .25), rnd(.016, .005), g ? .7 : 1.2, 1.5, g ? .2 : .9); }
-}
-function collapse() { S.clash.on = false; if (S.moth.on) S.moth.closing = true; if (S.dom.kind && !S.dom.closing) { S.dom.closing = true; S.cuts = []; sound.close(); } }
+function collapse() { S.clash.on = false; if (S.moth.on) S.moth.closing = true; if (S.guard.on) S.guard.closing = true; if (S.dom.kind && !S.dom.closing) { S.dom.closing = true; S.cuts = []; sound.close(); } }
 function burst(x, y, n) { for (let i = 0; i < n; i++) { const a = rnd(6.283), v = rnd(1.7, .15); emit(0, x, y, Math.cos(a) * v, Math.sin(a) * v, rnd(1.2, .3), rnd(.018, .005), 1.2, .5, 1.8); } }
 
 /* keyboard / button casting: plays scripted hands through the same logic */
@@ -933,7 +956,7 @@ function script(t) {
 function cast(k) {
   if (S.mode === 'fire') return;
   sound.wake();
-  if (k === 'hit') { if (S.hitCool <= 0) strike(ASP * .5, .5); return; }
+  if (k === 'guard') { if (S.guard.on) S.guard.closing = true; else guardian(); return; }
   if (k === 'moth') { if (S.moth.on) S.moth.closing = true; else summon(); return; }
   if (k === 'clash') {                                   // a scripted clash, for one person or the preview
     if (S.clash.on) return; const a = S.dom.kind && !S.dom.closing ? S.dom.kind : 'void'; if (!S.dom.kind || S.dom.closing) expand(a, 0, .5);
@@ -1028,7 +1051,7 @@ function draw(dt) {
   gl.uniform1f(u.uDom, D.kind ? ({ void: 1, shrine: 2, resonance: 3 }[D.kind]) : 0); gl.uniform1f(u.uDomP, ease(D.p)); gl.uniform1f(u.uDomT, D.t); gl.uniform2f(u.uDomO, D.x, D.y);
   gl.uniform1f(u.uDom2, { void: 1, shrine: 2, resonance: 3 }[S.dom2.kind] || 0); gl.uniform1f(u.uDomT2, S.dom2.t); gl.uniform3f(u.uClash, S.clash.on ? S.clash.s : 0, S.clash.b * ASP, duo.on ? 1 : 0);
   gl.uniform4f(u.uMoth, S.moth.x, S.moth.y, .50 * mix(.6, 1, ease(S.moth.t / 1.5)), S.moth.on ? ease(S.moth.s) : 0); gl.uniform1f(u.uMothT, S.moth.ph);
-  gl.uniform1fv(u.uStr, S.str); gl.uniform3f(u.uMode, S.mode3[0], S.mode3[1], ease(S.mode3[2])); gl.uniform4f(u.uHit, S.hit.x, S.hit.y, S.hit.t, calm < 1 ? 0 : 1);
+  gl.uniform1fv(u.uStr, S.str); gl.uniform3f(u.uMode, S.mode3[0], S.mode3[1], ease(S.mode3[2])); { const G = S.guard; gl.uniform4f(u.uGuard, G.x, G.y, .62, G.on ? ease(G.s) : 0); gl.uniform4f(u.uPalms, G.l.x, G.l.y, G.r.x, G.r.y); gl.uniform1f(u.uBuild, G.closing ? G.s : clamp(G.t / 1.9)); }
   const cuts = new Float32Array(32).fill(-1); S.cuts.forEach((c, i) => cuts.set([c[0], c[1], c[2], T - c[3]], i * 4)); gl.uniform4fv(u.uCut, cuts);
   gl.drawArrays(gl.TRIANGLES, 0, 3);
 
@@ -1048,7 +1071,7 @@ function draw(dt) {
   bind(0, RT.main.t, u.uTex); RT.b.forEach((b, i) => bind(i + 1, b[1].t, u['uB' + (i + 1)])); bind(4, txtTex, u.uTxt);
   const tt = title.now ? T - title.t0 : 99, ta = title.now ? ease((tt - .25) / .35) * (1 - ease((tt - 3.4) / .8)) : 0;
   gl.uniform1f(u.uAsp, ASP); gl.uniform1f(u.uAb, (S.shake * .012 + .0006) * calm); gl.uniform1f(u.uT, T); gl.uniform1f(u.uTxtA, ta); gl.uniform1f(u.uTxtW, 1.0 * clamp(tt / .9) + .13);
-  gl.uniform1f(u.uBloom, Math.max(D.p, clamp(Math.max(B.s, R.s, U.s, S.erase, S.hit.t >= 0 ? .8 : 0, S.moth.on ? S.moth.s * .9 : 0)))); gl.uniform3fv(u.uFlash, S.flash.map(v => v * (calm < 1 ? .2 : 1)));
+  gl.uniform1f(u.uBloom, Math.max(D.p, clamp(Math.max(B.s, R.s, U.s, S.erase, S.guard.on ? S.guard.s * .8 : 0, S.moth.on ? S.moth.s * .9 : 0)))); gl.uniform3fv(u.uFlash, S.flash.map(v => v * (calm < 1 ? .2 : 1)));
   if (replay.on) { gl.uniform1f(u.uTxtA, 0); gl.drawArrays(gl.TRIANGLES, 0, 3); replay.frame(ta); gl.uniform1f(u.uTxtA, ta); }   // clips get their own lettering
   gl.drawArrays(gl.TRIANGLES, 0, 3);
 }
@@ -1080,7 +1103,7 @@ function track2(now) {
   if (face.task && (casting || !face.warm)) {            // one early run, so the first domain does not stutter
     const f = face.task.detectForVideo(video, now).faceLandmarks; face.warm = true; if (f?.length) face.read(f, facing === 'user');
   }
-  const wanted = S.dom.kind || S.chargeCross > .05 || S.chargeRock > .05 || S.chargeJoin > .05 || S.near || S.moth.on || S.chargeWings > .05 || duo.on || !body.ready;
+  const wanted = S.dom.kind || S.chargeCross > .05 || S.chargeRock > .05 || S.chargeJoin > .05 || S.near || S.moth.on || S.guard.on || S.chargeWings > .05 || S.chargeThree > .05 || duo.on || !body.ready;
   if (body.task && wanted && body.n % 2 === 0) body.task.segmentForVideo(small(), now, r => {
     const m = r.confidenceMasks?.[r.confidenceMasks.length - 1]; if (m) setMask(m.getAsFloat32Array(), m.width, m.height);
   });
@@ -1160,7 +1183,8 @@ const sound = {
     else { [0, .42, .84].forEach((d, i) => { this.tone('sine', 105, 32, 1, .005, .9 + i * .5, d); this.hiss(900, 90, .7, .5, .005, .25, d, 'lowpass'); }); [73.4, 77.8, 110].forEach(f => this.tone('sawtooth', f, f * .995, .055, 1.2, 7, .8)); }
   },
   pluck(i, v) { const f = 110 * Math.pow(2, [0, 3, 5, 7, 10, 12, 15, 17, 19, 22, 24][i] / 12); this.tone('triangle', f, f * .999, .22 * v, .004, 2.2); this.tone('sawtooth', f * 2.003, f * 2, .045 * v, .003, .7); this.tone('sine', f * 3, f * 3, .05 * v, .003, .5); },
-  hit() { this.tone('sine', 190, 28, 1.2, .004, .5); this.hiss(9000, 400, .8, .8, .003, .28); this.tone('sine', 1900, 1880, .05, .02, .36); this.tone('sine', 95, 20, 1.2, .005, 1.8, .34); this.hiss(7000, 120, .7, 1, .01, 1.3, .34, 'lowpass'); },
+  guard() { for (let i = 0; i < 22; i++) { const f = rnd(4200, 1500); this.tone('sine', f, f * .985, .035, .002, rnd(.5, .15), i * .06 + rnd(.05)); } this.tone('sine', 44, 58, .9, 1.0, 3.6); this.tone('sine', 88, 87, .3, 1.2, 4, .4); this.tone('triangle', 523, 522, .07, .01, 3.4, 1.5); this.tone('triangle', 784, 783, .05, .01, 3.2, 1.55); },
+  chime() { const f = rnd(1900, 1100); this.tone('sine', f, f * .99, .05, .002, .7); },
   moth() { this.tone('sine', 48, 70, .8, .8, 3); this.hiss(120, 900, .8, .5, 1, 2.4, 0, 'lowpass'); [207.7, 246.9, 311.1].forEach((f, i) => this.tone('sine', f, f * .994, .05, 1.2, 5, .5 + i * .3)); },
   flap() { this.hiss(500, 90, .7, .55, .09, .5, 0, 'lowpass'); this.tone('sine', 62, 34, .35, .06, .5); },
   clash() { this.tone('sine', 140, 26, 1.2, .005, 1.8); this.hiss(9000, 300, .7, .9, .005, .9); this.tone('sawtooth', 58, 61, .09, .4, 5); this.tone('sawtooth', 82, 77, .07, .4, 5); },
@@ -1196,11 +1220,11 @@ const replay = {
     if (this.due && t > this.due) this.finish();
     else if (!this.due && t > this.next) {
       const parts = [], r = new MediaRecorder(this.stream, { mimeType: this.type, videoBitsPerSecond: 9e6 }); r.ondataavailable = e => e.data.size && parts.push(e.data); r.start();
-      this.slots.push({ r, parts }); this.next = t + 5000; if (this.slots.length > 2) { const old = this.slots.shift(); old.r.ondataavailable = null; old.r.stop(); }
+      this.slots.push({ r, parts, t }); this.next = t + 5000; if (this.slots.length > 2) { const old = this.slots.shift(); old.r.ondataavailable = null; old.r.stop(); }
     }
   },
   finish() {
-    const [keep, ...rest] = this.slots; this.slots = []; this.due = this.next = 0; for (const s of rest) { s.r.ondataavailable = null; s.r.stop(); } if (!keep) return;
+    const [keep, ...rest] = this.slots; this.slots = []; this.due = this.next = 0; for (const s of rest) { s.r.ondataavailable = null; s.r.stop(); } if (!keep) return; if (performance.now() - keep.t < 1500) { keep.r.stop(); return; }
     keep.r.onstop = () => { if (this.url) URL.revokeObjectURL(this.url); this.url = URL.createObjectURL(new Blob(keep.parts, { type: this.type })); $('clipv').src = this.url; $('clipv').play().catch(() => {}); $('clip').hidden = false; };
     keep.r.stop();
   },
@@ -1229,12 +1253,10 @@ function frame(now) {
 }
 let manual = false;
 function tick(now, dt) {
-  const real = dt;
-  if (S.hit.t >= 0) { if (S.hit.t < .34) { dt *= .05; } S.hit.t += real; if (S.hit.t > 1.5) S.hit.t = -1; }   // the frame holds
   if (S.mode === 'fire' && S.t > .08 && S.t < .30) dt *= .4;                               // a breath before it leaves
   T += dt;
   if (!running) { resizeFor(); attract(T); draw(dt); return; }
-  if (!demoMode) { if (S.hit.t < 0 || S.hit.t > .34) track2(now); } else face.dummy();
+  if (!demoMode) track2(now); else face.dummy();
   resizeFor();
   let hs = hands.list;
   if (simulate !== null) { const s = script(T - simulate); if (s) hs = s; else simulate = null; }
@@ -1243,7 +1265,7 @@ function tick(now, dt) {
   draw(dt);
   $('c-purple').style.setProperty('--p', S.mode === 'free' ? Math.min(S.blue.s, S.red.s) * .6 + (S.blue.s + S.red.s) * .2 : 1);
   $('c-moth').style.setProperty('--p', S.moth.on ? 1 : S.chargeWings); $('c-clash').style.setProperty('--p', S.clash.on ? 1 : 0);
-  $('c-void').style.setProperty('--p', S.dom.kind === 'void' ? 1 : S.chargeCross); $('c-resonance').style.setProperty('--p', S.dom.kind === 'resonance' ? 1 : S.chargeRock); $('c-hit').style.setProperty('--p', S.hit.t >= 0 ? 1 : 0); $('c-shrine').style.setProperty('--p', S.dom.kind === 'shrine' ? 1 : S.chargeJoin);
+  $('c-void').style.setProperty('--p', S.dom.kind === 'void' ? 1 : S.chargeCross); $('c-resonance').style.setProperty('--p', S.dom.kind === 'resonance' ? 1 : S.chargeRock); $('c-guard').style.setProperty('--p', S.guard.on ? 1 : S.chargeThree); $('c-shrine').style.setProperty('--p', S.dom.kind === 'shrine' ? 1 : S.chargeJoin);
   if (hs.length && !seen) seen = T;
   if (!rec && !demoMode && T - started > 4) { slow = dt > .029 ? slow + dt : Math.max(0, slow - dt * 2); if (slow > 2.5 && quality > .55) { quality *= .82; slow = 0; } }
   if (!$('dbg').hidden) debug(hs, dt);
@@ -1251,7 +1273,7 @@ function tick(now, dt) {
 function resizeFor() { resize(!running || demoMode ? clamp(innerWidth / innerHeight, .5, 2.2) : (video.videoWidth || 16) / (video.videoHeight || 9)); }
 function debug(hs, dt) {
   $('dbg').textContent = `${Math.round(1 / dt)} fps  ${W}x${H}  mode ${S.mode}  domain ${S.dom.kind || '-'}\ncross ${S.chargeCross.toFixed(2)}  join ${S.chargeJoin.toFixed(2)}  rock ${S.chargeRock.toFixed(2)}  fist ${S.chargeFist.toFixed(2)}  body ${body.task ? 'on' : 'off'}  face ${face.task ? (T - face.seen < .5 ? 'seen' : 'on') : 'off'}\n` +
-    hs.map((h, i) => `hand ${i + 1}: index ${+!!h.fingers[0]} middle ${+!!h.fingers[1]} ring ${+!!h.fingers[2]} little ${+!!h.fingers[3]}  ${['point', 'open', 'crossed', 'rock', 'wings', 'fist'].filter(k => h[k]).join(' ') || '-'}`).join('\n');
+    hs.map((h, i) => `hand ${i + 1}: index ${+!!h.fingers[0]} middle ${+!!h.fingers[1]} ring ${+!!h.fingers[2]} little ${+!!h.fingers[3]}  ${['point', 'open', 'crossed', 'rock', 'wings', 'three', 'fist'].filter(k => h[k]).join(' ') || '-'}`).join('\n');
 }
 function say(t, ms = 5000) { $('note').textContent = t; $('note').classList.add('on'); clearTimeout(noteT); noteT = setTimeout(() => $('note').classList.remove('on'), ms); }
 function wakeHud() { $('hud').classList.remove('idle'); clearTimeout(idleT); idleT = setTimeout(() => $('hud').classList.add('idle'), 3500); }
@@ -1296,7 +1318,7 @@ $('full').onclick = () => document.fullscreenElement ? document.exitFullscreen()
 addEventListener('pointermove', wakeHud); addEventListener('pointerdown', wakeHud);
 addEventListener('keydown', e => {
   if (!running || e.repeat || e.ctrlKey || e.metaKey || e.altKey) return;
-  const k = e.key.toLowerCase(); ({ 1: () => cast('purple'), 2: () => cast('void'), 3: () => cast('shrine'), 4: () => cast('resonance'), 5: () => cast('hit'), 6: () => cast('moth'), 7: () => cast('clash'), escape: collapse, r: record, m: () => $('snd').click(), f: () => $('full').click(), d: () => $('dbg').hidden = !$('dbg').hidden })[k]?.();
+  const k = e.key.toLowerCase(); ({ 1: () => cast('purple'), 2: () => cast('void'), 3: () => cast('shrine'), 4: () => cast('resonance'), 5: () => cast('guard'), 6: () => cast('moth'), 7: () => cast('clash'), escape: collapse, r: record, m: () => $('snd').click(), f: () => $('full').click(), d: () => $('dbg').hidden = !$('dbg').hidden })[k]?.();
 });
 let rs; addEventListener('resize', () => { clearTimeout(rs); rs = setTimeout(() => { if (!running || demoMode) { resizeFor(); standIn(demoMode); } }, 150); });
 

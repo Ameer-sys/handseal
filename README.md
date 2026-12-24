@@ -13,7 +13,7 @@ Cast techniques with your bare hands and a webcam. Handseal tracks your fingers 
 | Infinite Void | Cross your index and middle finger on one hand |
 | Malevolent Shrine | Start with your hands apart, then press them together |
 | Resonance | Make the rock sign (index and little finger up), then pluck the strings |
-| Breakpoint | Make a fist and throw a quick punch at the camera |
+| Celadon | Hold up three fingers to call a porcelain guardian. Its hands follow yours |
 | Gloam Moth | Stick out your thumb and little finger, then move your hand to lead it |
 | Domain clash | Turn on **Two players**. Each person opens a domain on their half, then holds their sign to push the border |
 | Close a domain | Make a fist |
@@ -29,7 +29,7 @@ Cast techniques with your bare hands and a webcam. Handseal tracks your fingers 
 - **Eyes:** MediaPipe Face Landmarker finds your irises. Infinite Void lights them blue and Malevolent Shrine turns them red and Resonance turns them gold. Blinking puts the glow out, and your hands pass in front.
 - **Effects:** WebGL 2 shaders for space distortion, lighting, the void and the shrine, plus GPU-drawn particles and bloom.
 - **Resonance:** an original domain. Fingertips that cross a string pluck it, and the plate behind you redraws its sand pattern using the Chladni plate equation.
-- **Breakpoint:** an original move. A fast-approaching fist freezes the video, then the frame shatters into Voronoi shards.
+- **Celadon:** an original character, a jar-headed porcelain guardian lit from inside like a kiln. It is drawn and shaded entirely in the fragment shader and assembles itself from Voronoi pieces.
 - **Gloam Moth:** an original creature, drawn entirely in the shader, that rises behind you and follows your hand.
 - **Domain clash:** tracks four hands and two faces, and gives each half of the picture its own domain.
 - **Replays:** two overlapping recorders keep the last few seconds, so every move becomes a vertical clip that starts before the move did.
