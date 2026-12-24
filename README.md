@@ -12,18 +12,22 @@ Cast techniques with your bare hands and a webcam. Handseal tracks your fingers 
 | Release it | Open your hand |
 | Infinite Void | Cross your index and middle finger on one hand |
 | Malevolent Shrine | Start with your hands apart, then press them together |
+| Resonance | Make the rock sign (index and little finger up), then pluck the strings |
+| Breakpoint | Make a fist and throw a quick punch at the camera |
 | Close a domain | Make a fist |
 
 ## Keys
 
-`1` `2` `3` cast each technique, `Esc` closes a domain, `R` records, `M` mutes, `F` goes full screen, `D` shows what the tracker sees.
+`1` to `5` cast each technique, `Esc` closes a domain, `R` records, `M` mutes, `F` goes full screen, `D` shows what the tracker sees.
 
 ## How it works
 
 - **Hand tracking:** MediaPipe Hand Landmarker gives 21 points per hand. Plain geometry on those points decides which sign you are making.
 - **Body cut-out:** MediaPipe Selfie Segmenter keeps you in front while the background is replaced.
-- **Eyes:** MediaPipe Face Landmarker finds your irises. Infinite Void lights them blue and Malevolent Shrine turns them red. Blinking puts the glow out, and your hands pass in front.
+- **Eyes:** MediaPipe Face Landmarker finds your irises. Infinite Void lights them blue and Malevolent Shrine turns them red and Resonance turns them gold. Blinking puts the glow out, and your hands pass in front.
 - **Effects:** WebGL 2 shaders for space distortion, lighting, the void and the shrine, plus GPU-drawn particles and bloom.
+- **Resonance:** an original domain. Fingertips that cross a string pluck it, and the plate behind you redraws its sand pattern using the Chladni plate equation.
+- **Breakpoint:** an original move. A fast-approaching fist freezes the video and inverts the frame before the shock wave.
 - **Sound:** synthesised live with the Web Audio API. There are no audio files.
 
 Video is processed on your device and never uploaded. The tracking models download when the camera starts.

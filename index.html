@@ -35,19 +35,19 @@ svg.sign{fill:none;stroke-linecap:round;stroke-linejoin:round}
 .alt{padding:12px 18px;text-decoration:underline;text-underline-offset:5px;text-decoration-thickness:1px}
 .row{display:flex;flex-wrap:wrap;gap:8px 12px;align-items:center}
 #msg{min-height:1.5em;margin:12px 0 0;max-width:60ch}
-#signs{display:grid;grid-template-columns:repeat(4,minmax(0,1fr));gap:20px 32px;margin:0;padding:0;list-style:none}
+#signs{display:grid;grid-template-columns:repeat(3,minmax(0,1fr));gap:20px 32px;margin:0;padding:0;list-style:none}
 #signs li{display:grid;grid-template-columns:84px minmax(0,1fr);gap:16px;align-items:center}
 #signs svg{width:84px;height:84px}
 #signs b{display:block;font-size:17px;line-height:1.25}
 #signs span{color:var(--dim);font-size:14.5px;line-height:1.4;display:block;margin-top:3px}
 @media(max-width:1000px){#signs{grid-template-columns:repeat(2,minmax(0,1fr))}}
-@media(max-width:620px){#signs{grid-template-columns:1fr;gap:12px}#signs li{grid-template-columns:60px minmax(0,1fr)}#signs svg{width:60px;height:60px}}
+@media(max-width:620px){#intro{background:linear-gradient(180deg,rgba(7,6,11,.2),rgba(7,6,11,.25) 30%,rgba(7,6,11,.82) 44%)}#signs span{color:#cbc7d6}#signs{grid-template-columns:1fr;gap:12px}#signs li{grid-template-columns:60px minmax(0,1fr)}#signs svg{width:60px;height:60px}}
 
 #hud{position:fixed;left:0;right:0;bottom:0;display:flex;justify-content:space-between;align-items:flex-end;gap:12px;flex-wrap:wrap;
   padding:14px max(16px,env(safe-area-inset-right)) max(14px,env(safe-area-inset-bottom)) max(16px,env(safe-area-inset-left));transition:opacity .4s}
 #hud.idle{opacity:0}
 #hud:focus-within{opacity:1}
-.cast{display:flex;gap:6px}
+.cast{display:flex;gap:6px;flex-wrap:wrap}
 .cast button{width:58px;height:58px;padding:7px;border-radius:50%;position:relative;
   background:conic-gradient(var(--c) calc(var(--p,0)*1turn),rgba(255,255,255,.16) 0)}
 .cast button::before{content:"";position:absolute;inset:3px;border-radius:50%;background:#0d0b14}
@@ -105,6 +105,9 @@ const CFG = {
   maxHeight: 900,       // render height cap in pixels
   holdCross: .40,       // seconds the crossed fingers must be held
   holdTogether: .45,    // seconds the joined hands must be held
+  holdRock: .40,        // seconds the rock sign must be held
+  punchGrow: 1.38,      // how much the fist must grow in a quarter second (lower = easier)
+  punchMove: .40,       // or how far it must travel (screen heights)
   holdFist: .60,        // seconds of fist that closes a domain
   crossGap: .32,        // bigger = crossed fingers trigger more easily
   joinDist: 1.25,       // palm distance (in palm lengths) counted as joined
@@ -134,6 +137,11 @@ const ICON = {
   cross: `<svg class="sign" viewBox="0 0 100 100" aria-hidden="true">
     ${hand(['M60 60L42 14', 'M42 60L58 12'], '#dfe6ff')}${palm(32, 56, '#dfe6ff')}
     ${line('M57 62L57 71M65 63L65 71', '#0d0b14', 3)}${line('M34 76L50 72', '#0d0b14', 3)}</svg>`,
+  rock: `<svg class="sign" viewBox="0 0 100 100" aria-hidden="true">
+    ${hand(['M37 62L30 18', 'M64 62L72 24'], '#ffc65c')}${palm(32, 56, '#ffc65c')}${line('M46 58L46 68M56 58L56 68', '#0d0b14', 3)}${line('M34 78L56 74', '#0d0b14', 3)}</svg>`,
+  punch: `<svg class="sign" viewBox="0 0 100 100" aria-hidden="true">
+    <rect x="28" y="34" width="44" height="38" rx="12" fill="#6ff0d8"/>${line('M39 36L39 52M50 36L50 52M61 36L61 52', '#0d0b14', 3)}
+    ${line('M50 22L50 8M24 30L13 20M76 30L87 20M20 56L6 58M80 56L94 58', '#6ff0d8', 5)}</svg>`,
   join: `<svg class="sign" viewBox="0 0 100 100" aria-hidden="true">
     ${hand(['M30 66L47 18', 'M70 66L53 18', 'M24 62L34 40L46 44', 'M76 62L66 40L54 44'], '#ff5a43')}
     <rect x="12" y="58" width="34" height="30" rx="11" fill="#ff5a43"/><rect x="54" y="58" width="34" height="30" rx="11" fill="#ff5a43"/></svg>`,
@@ -143,11 +151,15 @@ $('signs').innerHTML = [
   ['open', 'Release purple', 'Once it has formed, open your hand to fire.'],
   ['cross', 'Infinite Void', 'Cross your index and middle finger on one hand. Your eyes turn blue.'],
   ['join', 'Malevolent Shrine', 'Start with both hands apart, then press them together. Your eyes turn red.'],
+  ['rock', 'Resonance', 'Make the rock sign. Then pluck the strings with your fingertips.'],
+  ['punch', 'Breakpoint', 'Make a fist and throw a quick punch at the camera.'],
 ].map(([i, b, s]) => `<li>${ICON[i]}<div><b>${b}</b><span>${s}</span></div></li>`).join('');
 $('cast').innerHTML = [
   ['purple', 'point', '#b46bff', 'Hollow Purple (key 1)'],
   ['void', 'cross', '#dfe6ff', 'Infinite Void (key 2)'],
   ['shrine', 'join', '#ff5a43', 'Malevolent Shrine (key 3)'],
+  ['resonance', 'rock', '#ffc65c', 'Resonance (key 4)'],
+  ['hit', 'punch', '#6ff0d8', 'Breakpoint (key 5)'],
 ].map(([k, i, c, t]) => `<button id="c-${k}" style="--c:${c}" title="${t}" aria-label="${t}">${ICON[i]}</button>`).join('');
 
 /* ───────────────────────────── shaders ───────────────────────────── */
@@ -161,9 +173,10 @@ uniform sampler2D uCam, uMask;
 uniform float uAsp, uT, uDim, uLink, uErase, uClear, uHasMask, uCamOn, uMirror;
 uniform vec2 uShake;
 uniform vec4 uBlue, uRed, uPur;          // x, y, radius, strength
-uniform float uDom, uDomP, uDomT;        // 0 none / 1 void / 2 shrine, spread, age
+uniform float uDom, uDomP, uDomT;        // 0 none / 1 void / 2 shrine / 3 resonance, spread, age
 uniform vec2 uDomO;
 uniform sampler2D uFace; uniform vec4 uFaceBox;   // eyes: x, y, size, strength
+uniform float uStr[11]; uniform vec3 uMode; uniform vec4 uHit;   // string swing, plate pattern, punch x y age calm
 uniform vec4 uCut[8];                    // x, y, angle, age (<0 = off)
 
 float hash(vec2 p){ p=fract(p*vec2(123.34,456.21)); p+=dot(p,p+45.32); return fract(p.x*p.y); }
@@ -308,6 +321,34 @@ vec3 shrineBG(vec2 p){
   c=c*vec3(.66,.42,.45)+vec3(.09,.0,.006);
   return c+vec3(.9,.2,.1)*pow(max(k,0.)*2.,8.)*.5;
 }
+/* ---- resonance: a hall of strings, and sand that draws the sound ---- */
+vec3 strings(vec2 p){
+  vec3 c=vec3(0.);
+  for(int i=0;i<11;i++){ float f=float(i), x=uAsp*(f+.5)/11., a=uStr[i], k=2.+mod(f,3.);
+    float e=a*.030*abs(sin(p.y*3.14159*k)), d=abs(p.x-x-e*sin(uT*(38.+f*3.)));
+    c+=mix(vec3(1.,.62,.20),vec3(.35,1.,.85),mod(f,2.)*.55)*(.0019/(d+.0017))*(.62+1.6*a)*smoothstep(.16,.03,d);
+    c+=vec3(1.,.72,.30)*smoothstep(e+.003,e*.6,abs(p.x-x))*a*.32; }
+  return c;
+}
+float plate(vec2 u, vec2 m){ const float pi=3.14159; return cos(m.x*pi*u.x)*cos(m.y*pi*u.y)-cos(m.y*pi*u.x)*cos(m.x*pi*u.y); }
+vec3 hall(vec2 p){
+  vec2 q=p-vec2(uAsp*.5,.64); float r=length(q), a=atan(q.y,q.x), n=fbm(p*2.2+vec2(0.,-uT*.04));
+  vec3 c=mix(vec3(.26,.115,.02),vec3(.004,.030,.036),smoothstep(.10,.75,p.y+(n-.5)*.25));
+  c+=vec3(.55,.27,.06)*exp(-r*3.4)*.75;
+  for(int i=0;i<3;i++){ float f=float(i), w=fract(uT*.16+f/3.); c+=vec3(.95,.60,.20)*exp(-abs(r-.36-w*.95)*70.)*(1.-w)*.22; }
+  vec2 u=rot(uT*.05)*q/.36; float d=length(u);
+  float A=mix(plate(u,vec2(uMode.x,uMode.x+3.)),plate(u,vec2(uMode.y,uMode.y+3.)),uMode.z);
+  float sand=exp(-abs(A)*9.)*(.55+.9*hash(floor(p*420.)))*smoothstep(1.,.97,d);
+  c=mix(c,vec3(.020,.026,.022),smoothstep(1.01,.99,d)*.86);
+  c+=sand*mix(vec3(1.35,.86,.32),vec3(.95,.50,.14),d);
+  c+=vec3(1.3,.85,.35)*(exp(-abs(d-1.)*90.)*1.1+exp(-abs(d-1.07)*130.)*.5*step(.5,fract(a*11.46)));
+  return c+strings(p);
+}
+vec3 hallBG(vec2 p){
+  float H=.15; if(p.y>H) return hall(p);
+  float z=H-p.y, k=ns(vec2(p.x*9.,z*46.-uT*.9))-.5;
+  return hall(vec2(p.x+k*.03*(1.+z*6.),H+z*1.5+k*.02))*.42+vec3(.05,.022,.004)+vec3(1.2,.75,.3)*exp(-z*190.)*.35;
+}
 void main(){
   vec2 p=v*vec2(uAsp,1.)+uShake;
   float cutGlow=0., cutDark=0.;
@@ -324,6 +365,9 @@ void main(){
   { vec2 d=p-uRed.xy; float r=length(d)/uRed.z; w-=d*uRed.w*.50*exp(-r*r*.09)*(1.+.35*sin(r*5.-uT*14.)); }
   { vec2 d=p-uPur.xy; float l=length(d), r=l/uPur.z; w+=rot(uPur.w*1.3*exp(-r*r*.22))*d-d; }
 
+  if(uHit.z>=0.){ vec2 d=p-uHit.xy; float l=length(d), a=max(uHit.z-.34,0.), R=a*2.6;   // punch shock wave
+    w-=d/(l+1e-3)*exp(-abs(l-R)*15.)*.085*exp(-a*3.5)*step(.001,a); }
+
   float me=who(w);
   vec3 c=cam(w);
   float reg=0., edge=0.;
@@ -334,17 +378,18 @@ void main(){
   float lum=dot(c,vec3(.3,.59,.11));
   if(reg>0.){
     vec2 bgP=mix(p,w,.8);
-    vec3 bg=uDom<1.5?voidBG(bgP):shrineBG(bgP);
+    vec3 bg=uDom<1.5?voidBG(bgP):uDom<2.5?shrineBG(bgP):hallBG(bgP);
     float e=.012, rim=clamp(me*4.-who(w+vec2(e,0.))-who(w-vec2(e,0.))-who(w+vec2(0.,e))-me,0.,1.);
     vec3 fg;
     if(uDom<1.5){ fg=mix(vec3(lum),c,.42)*vec3(.62,.74,1.12)*.95; fg+=rim*vec3(.75,.9,1.5)*1.0; }
+    else if(uDom>2.5){ fg=mix(vec3(lum),c,.62)*vec3(1.10,.90,.62); fg+=rim*vec3(1.35,.85,.30); fg+=strings(w)*.30; }
     else { fg=mix(vec3(lum),c,.40)*vec3(1.18,.52,.42)*.95; fg+=rim*vec3(1.5,.28,.08)*1.0; }
     if(uFaceBox.w>.001){ vec2 f=(w-uFaceBox.xy)/uFaceBox.z;
       if(f.x>0.&&f.x<1.&&f.y>0.&&f.y<1.){ vec4 k=texture(uFace,f)*uFaceBox.w; float l=max(k.r,max(k.g,k.b)); fg=fg*(1.-k.a)+k.rgb*(1.+.35*l*l); me=max(me,k.a); } }
     c=mix(c,mix(bg,fg,me),reg);
   }
   c*=1.-uDim*.55*(1.-reg*.8);
-  c+=edge*(uDom<1.5?vec3(1.4,1.5,2.):vec3(2.,.35,.1));
+  c+=edge*(uDom<1.5?vec3(1.4,1.5,2.):uDom<2.5?vec3(2.,.35,.1):vec3(2.,1.3,.45));
 
   { float a=length(p-uBlue.xy), b=length(p-uRed.xy), g=length(p-uPur.xy);   // light the room
     vec3 alb=clamp(cam(w),.03,1.)*(.55+.45*me);
@@ -366,6 +411,21 @@ void main(){
     float gone=smoothstep(k-.02,k+.02,n)*uErase, ed=exp(-abs(n-k)*30.)*uErase*step(.001,uClear)*(1.-smoothstep(.85,1.,uClear));
     c=mix(c,vec3(.012,.0,.03)+vec3(.20,.04,.42)*pow(fbm(p*3.+uT*.6),3.),gone);
     c+=ed*vec3(.95,.30,1.7)*1.5;
+  }
+  if(uHit.z>=0.){                                        // the punch: the frame stops, then breaks
+    vec2 d=p-uHit.xy; float l=length(d), an=atan(d.y,d.x), age=uHit.z, f=floor(age*20.), out_=max(age-.34,0.);
+    float hold=step(age,.34)*uHit.w, L=dot(c,vec3(.3,.59,.11));
+    vec3 ink=mix(vec3(.90,1.,.96),vec3(.0,.055,.065),smoothstep(.10,.34,L+(ns(p*260.)-.5)*.10));
+    float ray=step(.80,hash(vec2(floor(an*42.),f)))*smoothstep(.22,.55,l*(.75+.5*hash(vec2(floor(an*42.),f+4.))));
+    ink=mix(ink,vec3(.0,.055,.065),ray*.9);
+    c=mix(c,ink,hold);
+    float live=exp(-out_*5.), bolt=0.; vec2 k=d/(l+1e-4);
+    for(int i=0;i<6;i++){ float g=float(i), a0=g*1.047+hash(vec2(g,3.))*.7; vec2 u=vec2(cos(a0),sin(a0)); float al=dot(d,u), sd=dot(d,vec2(-u.y,u.x));
+      float j=(fbm(vec2(al*9.+g*17.,f*2.3))-.47)*.42*smoothstep(0.,.25,al), len=.35+.55*hash(vec2(g,f));
+      bolt+=(.0030*(1.2-al/len)/(abs(sd-j)+.0016))*step(0.,al)*step(al,len); }
+    vec3 bc=mix(vec3(.18,1.25,1.0),vec3(1.4,.95,.35),smoothstep(0.,.6,l));
+    c=mix(c+bc*bolt*live,mix(c,bc*1.2,clamp(bolt*1.3,0.,1.)),hold);
+    c+=vec3(.9,1.2,1.1)*exp(-l*l*140.)*live*1.6+bc*exp(-abs(l-out_*2.6)*42.)*step(.001,out_)*exp(-out_*4.)*1.4;
   }
   c*=1.-cutDark; c+=cutGlow*vec3(1.05,.93,.9);
   o=vec4(max(c,0.),1.);
@@ -457,6 +517,8 @@ const title = {
   TEXT: {
     purple: ['虚式茈', 'Hollow Technique', 'Purple', '#f0dcff'],
     void: ['無量空処', 'Domain Expansion', 'Infinite Void', '#f2f6ff'],
+    resonance: ['共鳴', 'Original Domain', 'Resonance', '#fff0cf'],
+    hit: ['一撃', 'Impact', 'Breakpoint', '#e6fff8'],
     shrine: ['伏魔御廚子', 'Domain Expansion', 'Malevolent Shrine', '#ffe4d6'],
   },
   show(k) { this.now = k; this.t0 = T; this.redraw(); },
@@ -477,7 +539,7 @@ const title = {
     gl.pixelStorei(gl.UNPACK_PREMULTIPLY_ALPHA_WEBGL, false);
   },
 };
-for (const s of ['虚式茈無量空処伏魔御廚子', 'Hollow Purple']) document.fonts?.load(`800 80px "Shippori Mincho B1"`, s).then(() => title.redraw()).catch(() => {});
+for (const s of ['虚式茈無量空処伏魔御廚子共鳴一撃', 'Hollow Purple']) document.fonts?.load(`800 80px "Shippori Mincho B1"`, s).then(() => title.redraw()).catch(() => {});
 
 /* ───────────────────────────── particles ───────────────────────────── */
 const N = 2600, pt = Array.from({ length: N }, () => ({ l: 0 })); let pn = 0;
@@ -494,6 +556,7 @@ function stepParticles(dt) {
   for (let i = count(230 * R.s); i--;) { const a = rnd(6.283), v = rnd(.75, .18); emit(0, R.x + Math.cos(a) * R.r * .8, R.y + Math.sin(a) * R.r * .8, Math.cos(a) * v, Math.sin(a) * v, rnd(.75, .25), rnd(.014, .005), 1.6, .25, .12); }
   for (let i = count(420 * U.s); i--;) { const a = rnd(6.283), d = U.r * rnd(4.2, 1.2); emit(2, U.x + Math.cos(a) * d, U.y + Math.sin(a) * d, 0, 0, rnd(1.1, .4), rnd(.015, .005), rnd(1.3, .7), .35, 1.6); }
   if (S.dom.kind === 'shrine') for (let i = count(90 * S.dom.p); i--;) emit(3, rnd(ASP), rnd(.25, -.02), rnd(.05, -.05), rnd(.22, .06), rnd(4.5, 2), rnd(.012, .004), 1.7, rnd(.6, .2), .08);
+  if (S.dom.kind === 'resonance') for (let i = count(45 * S.dom.p); i--;) emit(3, rnd(ASP), rnd(.9), rnd(.03, -.03), rnd(.05, -.01), rnd(4, 1.5), rnd(.009, .003), 1.5, .95, .35);
   if (S.dom.kind === 'void') for (let i = count(40 * S.dom.p); i--;) emit(3, rnd(ASP), rnd(1), rnd(.02, -.02), rnd(.02, -.02), rnd(4, 1.5), rnd(.008, .003), .7, .85, 1.5);
   for (const p of pt) {
     if (p.l <= 0) continue;
@@ -517,7 +580,7 @@ const S = {
   blue: orb(), red: orb(), pur: orb(), mode: 'free', t: 0, mid: { x: 0, y: 0 }, ang: 0, gap: 0,
   dom: { kind: null, p: 0, t: 0, x: 0, y: 0, closing: false }, cuts: [], nextCut: 0,
   shake: 0, flash: [0, 0, 0], erase: 0, clear: 0, ab: 0,
-  chargeCross: 0, chargeJoin: 0, chargeFist: 0, openFor: 0, newFor: 0, apart: -9, near: null, cool: 0,
+  chargeCross: 0, chargeJoin: 0, chargeFist: 0, chargeRock: 0, str: new Float32Array(11), mode3: [2, 4, 0], strum: 0, fingers: [], trail: [], hit: { x: 0, y: 0, t: -1 }, hitCool: 0, openFor: 0, newFor: 0, apart: -9, near: null, cool: 0,
 };
 const flash = (r, g, b) => { S.flash = [r, g, b]; };
 
@@ -546,7 +609,7 @@ function readHand(lm, w) {
   return {
     size, c, lm, tip: { x: lm[8].x + dir.x / dl * size * .34, y: lm[8].y + dir.y / dl * size * .34 },
     fingers: [I, M, R, L], crossed,
-    point: I && !M && !R && !L, open: I && M && R && L, fist: !I && !M && !R && !L && out(5) < .95 && out(9) < .95, long: M && R,
+    point: I && !M && !R && !L, rock: I && !M && !R && L && !crossed, open: I && M && R && L, fist: !I && !M && !R && !L && out(5) < .95 && out(9) < .95, long: M && R,
     midTip: { x: (lm[12].x + lm[16].x) / 2, y: (lm[12].y + lm[16].y) / 2 },
   };
 }
@@ -629,6 +692,11 @@ function logic(hs, dt) {
   const fill = (k, yes, hold) => S[k] = clamp(S[k] + (yes ? dt / hold : -dt * .9));
   const cr = hs.find(h => h.crossed);
   fill('chargeCross', cr && !busy && D.kind !== 'void', CFG.holdCross);
+  const rk = hs.find(h => h.rock);
+  fill('chargeRock', rk && !busy && D.kind !== 'resonance', CFG.holdRock);
+  if (S.chargeRock >= 1 && rk) expand('resonance', rk.c.x, rk.c.y);
+  if (S.mode === 'free') punch(hs);
+  S.hitCool -= dt;
   fill('chargeJoin', joined(hs) && !busy && D.kind !== 'shrine', CFG.holdTogether);
   if (S.chargeCross >= 1 && cr) expand('void', cr.tip.x, cr.tip.y);
   if (S.chargeJoin >= 1) expand('shrine', S.near?.x ?? ASP / 2, S.near?.y ?? .4);
@@ -637,6 +705,7 @@ function logic(hs, dt) {
     D.p = D.closing ? D.p - dt * 1.5 : clamp(D.p + dt * mix(.35, 1.5, D.p) );
     fill('chargeFist', D.t > 2.5 && !D.closing && hs.some(h => h.fist), CFG.holdFist);
     if (!D.closing && (D.t > CFG.domainTime || S.chargeFist >= 1)) collapse();
+    if (D.kind === 'resonance') playStrings(hs, dt);
     if (D.p <= 0 && D.closing) { D.kind = null; S.chargeFist = 0; }
     if (D.kind === 'shrine' && D.t > 1.5 && !D.closing && T > S.nextCut) {
       const barrage = (D.t % 5) > 3.1; S.nextCut = T + (barrage ? rnd(.13, .05) : rnd(.95, .35));
@@ -655,8 +724,42 @@ function track(hs, from, dt, speed) {                    // follow whichever han
 function fire() { S.mode = 'fire'; S.t = 0; S.r0 = S.pur.r; S.boom = false; sound.charge(); }
 function reset() { Object.assign(S, { mode: 'free', t: 0, erase: 0, clear: 0, cool: .8 }); S.pur.s = 0; S.pur.on = false; for (const o of [S.blue, S.red]) { o.s = 0; o.on = false; } }
 function expand(kind, x, y) {
-  Object.assign(S.dom, { kind, x, y, p: .001, t: 0, closing: false }); S.chargeCross = S.chargeJoin = S.chargeFist = 0; S.cuts = []; S.near = null;
-  S.shake = 1; flash(...(kind === 'void' ? [1.1, 1.2, 1.6] : [1.5, .25, .1])); title.show(kind); sound.domain(kind);
+  Object.assign(S.dom, { kind, x, y, p: .001, t: 0, closing: false }); S.chargeCross = S.chargeJoin = S.chargeFist = S.chargeRock = 0; S.str.fill(0); S.strum = 0; S.fingers = []; S.cuts = []; S.near = null;
+  S.shake = 1; flash(...({ void: [1.1, 1.2, 1.6], shrine: [1.5, .25, .1], resonance: [1.5, 1.0, .4] }[kind])); title.show(kind); sound.domain(kind);
+}
+/* resonance: fingertips that cross a string pluck it */
+function pluck(i, power = 1) {
+  if (i < 0 || i > 10) return; S.str[i] = Math.min(1, S.str[i] + power); sound.pluck(i, power);
+  S.mode3 = [S.mode3[2] > .5 ? S.mode3[1] : S.mode3[0], 1 + (i * 3) % 6, 0];
+  const x = ASP * (i + .5) / 11; for (let n = 0; n < 14 * power; n++) emit(0, x, rnd(.95, .1), rnd(.16, -.16), rnd(.1, -.1), rnd(1.4, .4), rnd(.012, .004), 1.5, .95, .35);
+}
+function playStrings(hs, dt) {
+  const D = S.dom; for (let i = 0; i < 11; i++) S.str[i] *= Math.exp(-dt * 1.7);
+  S.mode3[2] = clamp(S.mode3[2] + dt * 1.6);
+  if (D.closing) return;
+  const run = Math.floor((D.t - .5) / .085); while (S.strum < 11 && S.strum <= run) pluck(S.strum++, .7);   // opening strum
+  if (D.t < 1.6) return;
+  const tips = hs.flatMap(h => h.fist ? [] : h.lm.length < 21 ? [h.tip] : [4, 8, 12, 16, 20].map(i => h.lm[i])), next = [];
+  for (const p of tips) {                                // match each fingertip to where it was
+    const old = S.fingers.filter(o => !o.used).sort((a, b) => hyp(a, p) - hyp(b, p))[0], c = { x: p.x, y: p.y, used: false };
+    if (old && hyp(old, p) < .16) { old.used = true; const a = old.x / ASP * 11 - .5, b = p.x / ASP * 11 - .5, sp = Math.abs(p.x - old.x) / Math.max(dt, .008);
+      if (sp > .22) for (let i = Math.ceil(Math.min(a, b)); i <= Math.floor(Math.max(a, b)); i++) if (S.str[i] < .72) pluck(i, clamp(sp * .7, .35, 1)); }
+    next.push(c);
+  }
+  S.fingers = next;
+}
+/* breakpoint: a fist that rushes at the camera, or across it */
+function punch(hs) {
+  S.trail = S.trail.filter(o => T - o.t < .30);
+  for (const h of hs) if (h.fist) {
+    const o = S.hitCool <= 0 && S.trail.find(o => T - o.t > .06 && (h.size / o.size > CFG.punchGrow && hyp(h.c, o) < .4 || hyp(h.c, o) > CFG.punchMove && hyp(h.c, o) < .9));
+    if (o) { strike(h.c.x, h.c.y + h.size * .3); break; }
+  }
+  for (const h of hs) if (h.fist) S.trail.push({ t: T, x: h.c.x, y: h.c.y, size: h.size });
+}
+function strike(x, y) {
+  S.hit = { x, y, t: 0 }; S.hitCool = 1.5; S.trail = []; S.chargeFist = 0; title.show('hit'); sound.hit();
+  for (let i = 0; i < 260; i++) { const a = rnd(6.283), v = rnd(2.4, .3), g = Math.random() < .5; emit(0, x, y, Math.cos(a) * v, Math.sin(a) * v, rnd(1, .25), rnd(.016, .005), g ? 1.5 : .3, g ? 1 : 1.5, g ? .35 : 1.25); }
 }
 function collapse() { if (S.dom.kind && !S.dom.closing) { S.dom.closing = true; S.cuts = []; sound.close(); } }
 function burst(x, y, n) { for (let i = 0; i < n; i++) { const a = rnd(6.283), v = rnd(1.7, .15); emit(0, x, y, Math.cos(a) * v, Math.sin(a) * v, rnd(1.2, .3), rnd(.018, .005), 1.2, .5, 1.8); } }
@@ -672,6 +775,7 @@ function script(t) {
 function cast(k) {
   if (S.mode === 'fire') return;
   sound.wake();
+  if (k === 'hit') { if (S.hitCool <= 0) strike(ASP * .5, .5); return; }
   if (k === 'purple') { if (S.mode === 'free') { reset(); S.cool = 0; simulate = T; } else if (S.mode === 'hold') fire(); }
   else if (S.dom.kind === k) collapse(); else expand(k, ASP / 2, .5);
 }
@@ -702,9 +806,9 @@ const face = {
     if (on <= .001) return [0, 0, 1, 0];
     const q = this.pts, top = q[10], chin = q[152], h = hyp(top, chin), box = h * 1.7, x0 = (top.x + chin.x) / 2 - box / 2, y0 = (top.y + chin.y) / 2 - box / 2;
     const N = this.size, c = this.cv, x = c.getContext('2d'); if (c.width !== N) c.width = c.height = N;
-    const to = p => [(p.x - x0) / box * N, N - (p.y - y0) / box * N], shrine = D.kind === 'shrine';
+    const to = p => [(p.x - x0) / box * N, N - (p.y - y0) / box * N], shrine = D.kind === 'shrine', gold = D.kind === 'resonance';
     x.clearRect(0, 0, N, N); x.lineCap = x.lineJoin = 'round';
-    if (CFG.eyeGlow > 0) for (const e of EYES) this.eye(x, to, q, e, shrine);
+    if (CFG.eyeGlow > 0) for (const e of EYES) this.eye(x, to, q, e, shrine, gold);
     x.globalCompositeOperation = 'destination-out'; x.strokeStyle = x.fillStyle = '#000';     // hands pass in front
     for (const hnd of hands.list) { if (!hnd.lm || hnd.lm.length < 21) continue;
       const P = hnd.lm.map(to); x.lineWidth = hnd.size / box * N * .26;
@@ -715,12 +819,12 @@ const face = {
     gl.texImage2D(gl.TEXTURE_2D, 0, gl.RGBA, gl.RGBA, gl.UNSIGNED_BYTE, c); gl.pixelStorei(gl.UNPACK_PREMULTIPLY_ALPHA_WEBGL, false);
     return [x0, y0, box, on];
   },
-  eye(x, to, q, e, shrine) {
+  eye(x, to, q, e, shrine, gold) {
     const lid = e.lid.map(i => to(q[i])), [cx, cy] = to(q[e.iris[0]]);
     const r = e.iris.slice(1).reduce((s, i) => { const p = to(q[i]); return s + Math.hypot(p[0] - cx, p[1] - cy); }, 0) / 4 * 1.12;
     const wide = Math.hypot(lid[0][0] - lid[8][0], lid[0][1] - lid[8][1]), gap = Math.hypot(lid[4][0] - lid[12][0], lid[4][1] - lid[12][1]);
     const open = clamp((gap / (wide + 1e-6) - .10) / .10) * CFG.eyeGlow; if (open <= 0) return;   // a blink puts it out
-    const [hot, mid, deep, halo] = shrine ? ['#ff9a4a', '#ff2410', '#7a0206', '255,40,15'] : ['#b8f0ff', '#22a8ff', '#0b49d8', '50,150,255'];
+    const [hot, mid, deep, halo] = gold ? ['#fff0b8', '#ffb52e', '#a35a00', '255,175,60'] : shrine ? ['#ff9a4a', '#ff2410', '#7a0206', '255,40,15'] : ['#b8f0ff', '#22a8ff', '#0b49d8', '50,150,255'];
     x.save(); x.globalAlpha = open;
     x.beginPath(); lid.forEach((p, i) => x[i ? 'lineTo' : 'moveTo'](...p)); x.closePath(); x.clip();
     x.fillStyle = `rgba(${halo},.20)`; x.fillRect(cx - wide, cy - wide, wide * 2, wide * 2);
@@ -728,7 +832,7 @@ const face = {
     x.fillStyle = g; x.beginPath(); x.arc(cx, cy, r, 0, 7); x.fill();
     x.strokeStyle = hot; x.lineWidth = Math.max(.6, r * .05);
     for (let i = 0; i < 22; i++) { const a = i / 22 * 6.283 + T * (shrine ? .25 : -.15), v = .62 + .3 * Math.abs(Math.sin(i * 2.4 + T * 2)); x.globalAlpha = open * .4; x.beginPath(); x.moveTo(cx + Math.cos(a) * r * .34, cy + Math.sin(a) * r * .34); x.lineTo(cx + Math.cos(a) * r * v, cy + Math.sin(a) * r * v); x.stroke(); }
-    x.globalAlpha = open; x.fillStyle = shrine ? '#1a0000' : '#06224f'; x.beginPath(); shrine ? x.ellipse(cx, cy, r * .13, r * .55, 0, 0, 7) : x.arc(cx, cy, r * .24, 0, 7); x.fill();
+    x.globalAlpha = open; x.fillStyle = gold ? '#3a1c00' : shrine ? '#1a0000' : '#06224f'; x.beginPath(); shrine ? x.ellipse(cx, cy, r * .13, r * .55, 0, 0, 7) : x.arc(cx, cy, r * .24, 0, 7); x.fill();
     x.fillStyle = '#fff'; x.beginPath(); x.arc(cx - r * .3, cy - r * .32, r * .13, 0, 7); x.fill();
     x.restore(); x.save(); x.globalAlpha = open * (.8 + .2 * Math.sin(T * 5));
     g = x.createRadialGradient(cx, cy, r * .5, cx, cy, r * 4.2); g.addColorStop(0, `rgba(${halo},.42)`); g.addColorStop(.35, `rgba(${halo},.14)`); g.addColorStop(1, `rgba(${halo},0)`);
@@ -751,7 +855,8 @@ function draw(dt) {
   gl.uniform1f(u.uHasMask, body.ready ? 1 : 0); gl.uniform1f(u.uMirror, facing === 'user' ? 1 : 0);
   gl.uniform2f(u.uShake, rnd(sh, -sh), rnd(sh, -sh));
   for (const [n, o] of [['uBlue', B], ['uRed', R], ['uPur', U]]) gl.uniform4f(u[n], o.x, o.y, Math.max(o.r * mix(.35, 1, ease(o.s)), .001), Math.max(o.s, 0));
-  gl.uniform1f(u.uDom, D.kind ? (D.kind === 'void' ? 1 : 2) : 0); gl.uniform1f(u.uDomP, ease(D.p)); gl.uniform1f(u.uDomT, D.t); gl.uniform2f(u.uDomO, D.x, D.y);
+  gl.uniform1f(u.uDom, D.kind ? ({ void: 1, shrine: 2, resonance: 3 }[D.kind]) : 0); gl.uniform1f(u.uDomP, ease(D.p)); gl.uniform1f(u.uDomT, D.t); gl.uniform2f(u.uDomO, D.x, D.y);
+  gl.uniform1fv(u.uStr, S.str); gl.uniform3f(u.uMode, S.mode3[0], S.mode3[1], ease(S.mode3[2])); gl.uniform4f(u.uHit, S.hit.x, S.hit.y, S.hit.t, calm < 1 ? 0 : 1);
   const cuts = new Float32Array(32).fill(-1); S.cuts.forEach((c, i) => cuts.set([c[0], c[1], c[2], T - c[3]], i * 4)); gl.uniform4fv(u.uCut, cuts);
   gl.drawArrays(gl.TRIANGLES, 0, 3);
 
@@ -771,7 +876,7 @@ function draw(dt) {
   bind(0, RT.main.t, u.uTex); RT.b.forEach((b, i) => bind(i + 1, b[1].t, u['uB' + (i + 1)])); bind(4, txtTex, u.uTxt);
   const tt = title.now ? T - title.t0 : 99, ta = title.now ? ease((tt - .25) / .35) * (1 - ease((tt - 3.4) / .8)) : 0;
   gl.uniform1f(u.uAsp, ASP); gl.uniform1f(u.uAb, (S.shake * .012 + .0006) * calm); gl.uniform1f(u.uT, T); gl.uniform1f(u.uTxtA, ta); gl.uniform1f(u.uTxtW, 1.0 * clamp(tt / .9) + .13);
-  gl.uniform1f(u.uBloom, Math.max(D.p, clamp(Math.max(B.s, R.s, U.s, S.erase)))); gl.uniform3fv(u.uFlash, S.flash.map(v => v * (calm < 1 ? .2 : 1)));
+  gl.uniform1f(u.uBloom, Math.max(D.p, clamp(Math.max(B.s, R.s, U.s, S.erase, S.hit.t >= 0 ? .8 : 0)))); gl.uniform3fv(u.uFlash, S.flash.map(v => v * (calm < 1 ? .2 : 1)));
   gl.drawArrays(gl.TRIANGLES, 0, 3);
 }
 
@@ -798,11 +903,11 @@ function track2(now) {
     const r = hands.task.detectForVideo(video, now), flip = facing === 'user';
     hands.list = dedupe(r.landmarks.map((l, i) => readHand(l.map(q => ({ x: (flip ? 1 - q.x : q.x) * ASP, y: 1 - q.y, z: q.z })), r.worldLandmarks?.[i])));
   }
-  const casting = S.dom.kind || S.chargeCross > .3 || S.chargeJoin > .3;
+  const casting = S.dom.kind || S.chargeCross > .3 || S.chargeJoin > .3 || S.chargeRock > .3;
   if (face.task && (casting || !face.warm)) {            // one early run, so the first domain does not stutter
     const f = face.task.detectForVideo(video, now).faceLandmarks?.[0]; face.warm = true; if (f) face.read(f, facing === 'user');
   }
-  const wanted = S.dom.kind || S.chargeCross > .05 || S.chargeJoin > .05 || S.near || !body.ready;
+  const wanted = S.dom.kind || S.chargeCross > .05 || S.chargeRock > .05 || S.chargeJoin > .05 || S.near || !body.ready;
   if (body.task && wanted && body.n % 2 === 0) body.task.segmentForVideo(small(), now, r => {
     const m = r.confidenceMasks?.[r.confidenceMasks.length - 1]; if (m) setMask(m.getAsFloat32Array(), m.width, m.height);
   });
@@ -878,8 +983,11 @@ const sound = {
   fire() { this.tone('sine', 120, 22, 1.2, .01, 2.6); this.tone('square', 70, 25, .25, .01, 1.2); this.hiss(9000, 70, .6, 1.1, .02, 2.4, 0, 'lowpass'); },
   domain(k) {
     if (k === 'void') { this.tone('sine', 70, 38, .9, .02, 2.4); this.hiss(200, 8000, 1.5, .5, .7, 1.4); [220, 329.6, 493.9, 740].forEach((f, i) => this.tone('sine', f, f * 1.004, .10, 1.4, 8, .3 + i * .18)); }
+    else if (k === 'resonance') { this.tone('sine', 55, 55, .7, .3, 5); this.tone('triangle', 110, 110.4, .12, .8, 6); this.hiss(300, 5000, 1.2, .3, .6, 1.3); }
     else { [0, .42, .84].forEach((d, i) => { this.tone('sine', 105, 32, 1, .005, .9 + i * .5, d); this.hiss(900, 90, .7, .5, .005, .25, d, 'lowpass'); }); [73.4, 77.8, 110].forEach(f => this.tone('sawtooth', f, f * .995, .055, 1.2, 7, .8)); }
   },
+  pluck(i, v) { const f = 110 * Math.pow(2, [0, 3, 5, 7, 10, 12, 15, 17, 19, 22, 24][i] / 12); this.tone('triangle', f, f * .999, .22 * v, .004, 2.2); this.tone('sawtooth', f * 2.003, f * 2, .045 * v, .003, .7); this.tone('sine', f * 3, f * 3, .05 * v, .003, .5); },
+  hit() { this.tone('sine', 190, 28, 1.2, .004, .5); this.hiss(9000, 400, .8, .8, .003, .28); this.tone('sine', 1900, 1880, .05, .02, .36); this.tone('sine', 95, 20, 1.2, .005, 1.8, .34); this.hiss(7000, 120, .7, 1, .01, 1.3, .34, 'lowpass'); },
   cut() { this.hiss(rnd(9000, 5000), 1600, 5, .55, .004, .16); this.tone('triangle', rnd(3400, 2300), 1100, .06, .002, .22); },
   close() { this.hiss(6000, 120, 1, .4, .02, .9); this.tone('sine', 220, 45, .35, .02, .9); },
 };
@@ -909,24 +1017,26 @@ function frame(now) {
 }
 let manual = false;
 function tick(now, dt) {
+  const real = dt;
+  if (S.hit.t >= 0) { if (S.hit.t < .34) { dt *= .05; } S.hit.t += real; if (S.hit.t > 1.5) S.hit.t = -1; }   // the frame holds
   T += dt;
   if (!running) { resizeFor(); attract(T); draw(dt); return; }
-  if (!demoMode) track2(now); else face.dummy();
+  if (!demoMode) { if (S.hit.t < 0 || S.hit.t > .34) track2(now); } else face.dummy();
   resizeFor();
   let hs = hands.list;
   if (simulate !== null) { const s = script(T - simulate); if (s) hs = s; else simulate = null; }
   if (S.near && T - S.near.t > 1.8) S.near = null;
   logic(hs, dt); draw(dt);
   $('c-purple').style.setProperty('--p', S.mode === 'free' ? Math.min(S.blue.s, S.red.s) * .6 + (S.blue.s + S.red.s) * .2 : 1);
-  $('c-void').style.setProperty('--p', S.dom.kind === 'void' ? 1 : S.chargeCross); $('c-shrine').style.setProperty('--p', S.dom.kind === 'shrine' ? 1 : S.chargeJoin);
+  $('c-void').style.setProperty('--p', S.dom.kind === 'void' ? 1 : S.chargeCross); $('c-resonance').style.setProperty('--p', S.dom.kind === 'resonance' ? 1 : S.chargeRock); $('c-hit').style.setProperty('--p', S.hit.t >= 0 ? 1 : 0); $('c-shrine').style.setProperty('--p', S.dom.kind === 'shrine' ? 1 : S.chargeJoin);
   if (hs.length && !seen) seen = T;
   if (!rec && !demoMode && T - started > 4) { slow = dt > .029 ? slow + dt : Math.max(0, slow - dt * 2); if (slow > 2.5 && quality > .55) { quality *= .82; slow = 0; } }
   if (!$('dbg').hidden) debug(hs, dt);
 }
 function resizeFor() { resize(!running || demoMode ? clamp(innerWidth / innerHeight, .5, 2.2) : (video.videoWidth || 16) / (video.videoHeight || 9)); }
 function debug(hs, dt) {
-  $('dbg').textContent = `${Math.round(1 / dt)} fps  ${W}x${H}  mode ${S.mode}  domain ${S.dom.kind || '-'}\ncross ${S.chargeCross.toFixed(2)}  join ${S.chargeJoin.toFixed(2)}  fist ${S.chargeFist.toFixed(2)}  body ${body.task ? 'on' : 'off'}  face ${face.task ? (T - face.seen < .5 ? 'seen' : 'on') : 'off'}\n` +
-    hs.map((h, i) => `hand ${i + 1}: index ${+!!h.fingers[0]} middle ${+!!h.fingers[1]} ring ${+!!h.fingers[2]} little ${+!!h.fingers[3]}  ${['point', 'open', 'crossed', 'fist'].filter(k => h[k]).join(' ') || '-'}`).join('\n');
+  $('dbg').textContent = `${Math.round(1 / dt)} fps  ${W}x${H}  mode ${S.mode}  domain ${S.dom.kind || '-'}\ncross ${S.chargeCross.toFixed(2)}  join ${S.chargeJoin.toFixed(2)}  rock ${S.chargeRock.toFixed(2)}  fist ${S.chargeFist.toFixed(2)}  body ${body.task ? 'on' : 'off'}  face ${face.task ? (T - face.seen < .5 ? 'seen' : 'on') : 'off'}\n` +
+    hs.map((h, i) => `hand ${i + 1}: index ${+!!h.fingers[0]} middle ${+!!h.fingers[1]} ring ${+!!h.fingers[2]} little ${+!!h.fingers[3]}  ${['point', 'open', 'crossed', 'rock', 'fist'].filter(k => h[k]).join(' ') || '-'}`).join('\n');
 }
 function say(t, ms = 5000) { $('note').textContent = t; $('note').classList.add('on'); clearTimeout(noteT); noteT = setTimeout(() => $('note').classList.remove('on'), ms); }
 function wakeHud() { $('hud').classList.remove('idle'); clearTimeout(idleT); idleT = setTimeout(() => $('hud').classList.add('idle'), 3500); }
@@ -955,10 +1065,10 @@ $('start').onclick = async () => {
     }[e.name] || `The camera did not start (${e.name}).`; return;
   }
   try { msg.textContent = 'Loading hand tracking, about 25 MB the first time.'; await loadTracking(); }
-  catch (e) { console.error(e); begin(); body.ready = false; say('Hand tracking did not load. Check your connection and reload. Keys 1, 2 and 3 still work.', 9000); return; }
+  catch (e) { console.error(e); begin(); body.ready = false; say('Hand tracking did not load. Check your connection and reload. Keys 1 to 5 still work.', 9000); return; }
   body.ready = false; body.flip = null; begin(); say('Point both index fingers up to start.');
 };
-$('demo').onclick = () => { sound.wake(); demoMode = true; begin(); standIn(true); say('Press 1, 2 or 3, or use the buttons below.'); $('flip').hidden = true; };
+$('demo').onclick = () => { sound.wake(); demoMode = true; begin(); standIn(true); say('Press 1 to 5, or use the buttons below.'); $('flip').hidden = true; };
 $('cast').onclick = e => { const b = e.target.closest('button'); if (b) cast(b.id.slice(2)); };
 $('rec').onclick = record;
 $('snd').onclick = () => { sound.on = !sound.on; $('snd').setAttribute('aria-pressed', sound.on); };
@@ -967,7 +1077,7 @@ $('full').onclick = () => document.fullscreenElement ? document.exitFullscreen()
 addEventListener('pointermove', wakeHud); addEventListener('pointerdown', wakeHud);
 addEventListener('keydown', e => {
   if (!running || e.repeat || e.ctrlKey || e.metaKey || e.altKey) return;
-  const k = e.key.toLowerCase(); ({ 1: () => cast('purple'), 2: () => cast('void'), 3: () => cast('shrine'), escape: collapse, r: record, m: () => $('snd').click(), f: () => $('full').click(), d: () => $('dbg').hidden = !$('dbg').hidden })[k]?.();
+  const k = e.key.toLowerCase(); ({ 1: () => cast('purple'), 2: () => cast('void'), 3: () => cast('shrine'), 4: () => cast('resonance'), 5: () => cast('hit'), escape: collapse, r: record, m: () => $('snd').click(), f: () => $('full').click(), d: () => $('dbg').hidden = !$('dbg').hidden })[k]?.();
 });
 let rs; addEventListener('resize', () => { clearTimeout(rs); rs = setTimeout(() => { if (!running || demoMode) { resizeFor(); standIn(demoMode); } }, 150); });
 
